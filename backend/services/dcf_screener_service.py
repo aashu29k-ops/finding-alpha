@@ -11,7 +11,9 @@ Combines:
 
 from __future__ import annotations
 
+import gc
 import logging
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -27,6 +29,8 @@ from services.buffet_config import load_config
 
 logger = logging.getLogger("dcf_screener_service")
 DCF_CACHE_SCHEMA_VERSION = 3
+_warm_lock = threading.Lock()
+_warming_markets: set[str] = set()
 
 # Seed priority lists so initial cache warms institutional leaders quickly
 SEED_PRIORITY_US = [
@@ -245,10 +249,24 @@ def compute_and_cache_ticker(symbol: str, force_refresh: bool = False) -> Option
     except Exception as exc:
         logger.warning(f"compute_and_cache_ticker failed for {symbol}: {exc}")
         return None
+    finally:
+        gc.collect()
+
+
+def _run_background_warm(market: str) -> None:
+    m = market.upper()
+    try:
+        seeds = SEED_PRIORITY_US[:18] if m == "US" else SEED_PRIORITY_INDIA[:16]
+        for sym in seeds:
+            compute_and_cache_ticker(sym, False)
+    finally:
+        with _warm_lock:
+            _warming_markets.discard(m)
+        gc.collect()
 
 
 def warm_initial_cache_if_needed(market: str) -> None:
-    """Warm initial institutional leaders into DcfValuationCache when cache is sparse or outdated."""
+    """Non-blocking cache warmup for low-memory cloud instances (never stalls HTTP requests)."""
     m = market.upper()
     db = SessionLocal()
     try:
@@ -262,14 +280,11 @@ def warm_initial_cache_if_needed(market: str) -> None:
     if v2_count >= 12:
         return
 
-    seeds = SEED_PRIORITY_US[:18] if m == "US" else SEED_PRIORITY_INDIA[:16]
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        futures = [ex.submit(compute_and_cache_ticker, sym, False) for sym in seeds]
-        for fut in as_completed(futures):
-            try:
-                fut.result()
-            except Exception:
-                pass
+    with _warm_lock:
+        if m in _warming_markets:
+            return
+        _warming_markets.add(m)
+    threading.Thread(target=_run_background_warm, args=(m,), daemon=True).start()
 
 
 def upgrade_stale_cache_rows(market: Optional[str] = None, max_workers: int = 4) -> Dict[str, Any]:

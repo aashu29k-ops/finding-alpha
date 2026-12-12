@@ -6,6 +6,10 @@ from sqlalchemy import create_engine, Column, String, Integer, Float, DateTime, 
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
+import gc
+import gzip
+import json
+import logging
 import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./finding_alpha.db")
@@ -168,10 +172,86 @@ def get_db():
         db.close()
 
 
+def _parse_iso_dt(val: str | None) -> datetime:
+    if not val:
+        return datetime.utcnow()
+    try:
+        return datetime.fromisoformat(val)
+    except Exception:
+        return datetime.utcnow()
+
+
+def _hydrate_seed_snapshot(db) -> None:
+    """Populate empty cloud/ephemeral SQLite tables from compact verified seed snapshot."""
+    seed_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "seed_snapshot.json.gz")
+    if not os.path.exists(seed_path):
+        return
+
+    need_tm = db.query(TickerMaster).count() == 0
+    need_cik = db.query(SecCikMapping).count() == 0
+    need_dcf = db.query(DcfValuationCache).count() == 0
+    existing_macro_ids = {r[0] for r in db.query(MacroSeriesCache.series_id).all()}
+
+    if not need_tm and not need_cik and not need_dcf and "INDIA_BUFFETT_INDICATOR" in existing_macro_ids:
+        return
+
+    try:
+        with gzip.open(seed_path, "rt", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        if need_tm and payload.get("ticker_master"):
+            rows = []
+            for r in payload["ticker_master"]:
+                row = dict(r)
+                row["updated_at"] = _parse_iso_dt(row.get("updated_at"))
+                rows.append(row)
+            for i in range(0, len(rows), 2000):
+                db.bulk_insert_mappings(TickerMaster, rows[i : i + 2000])
+            db.commit()
+
+        if need_cik and payload.get("sec_cik_map"):
+            rows = []
+            for r in payload["sec_cik_map"]:
+                row = dict(r)
+                row["updated_at"] = _parse_iso_dt(row.get("updated_at"))
+                rows.append(row)
+            for i in range(0, len(rows), 2000):
+                db.bulk_insert_mappings(SecCikMapping, rows[i : i + 2000])
+            db.commit()
+
+        if need_dcf and payload.get("dcf_valuation_cache"):
+            rows = []
+            for r in payload["dcf_valuation_cache"]:
+                row = dict(r)
+                row["updated_at"] = _parse_iso_dt(row.get("updated_at"))
+                rows.append(row)
+            db.bulk_insert_mappings(DcfValuationCache, rows)
+            db.commit()
+
+        macro_rows = []
+        for r in payload.get("sec_macro_cache") or []:
+            sid = r.get("series_id")
+            if sid and sid not in existing_macro_ids:
+                macro_rows.append({
+                    "series_id": sid,
+                    "data_json": r["data_json"],
+                    "fetched_at": _parse_iso_dt(r.get("fetched_at")),
+                })
+        if macro_rows:
+            db.bulk_insert_mappings(MacroSeriesCache, macro_rows)
+            db.commit()
+    except Exception as exc:
+        db.rollback()
+        logging.getLogger("database").warning(f"Seed snapshot hydration warning: {exc}")
+    finally:
+        gc.collect()
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        _hydrate_seed_snapshot(db)
         if db.query(Watchlist).count() == 0:
             default_lists = [
                 Watchlist(name="My Stocks"),

@@ -65,6 +65,9 @@ _SEC_HEADERS = {
 
 _sync_lock = threading.Lock()
 _nasdaq_quotes_cache: Dict[str, Dict[str, Any]] = {}
+_nasdaq_refresh_lock = threading.Lock()
+_nasdaq_refreshing = False
+_universe_bg_syncing = False
 
 
 def _normalize_yf_us_symbol(sym: str) -> str:
@@ -170,41 +173,54 @@ def get_us_screener_snapshot_map(force_refresh: bool = False) -> Dict[str, Dict[
             except Exception:
                 pass
 
-    try:
-        h = {**_BROWSER_HEADERS, "Accept": "application/json"}
-        r = requests.get(NASDAQ_SCREENER_API_URL, headers=h, timeout=25)
-        if r.status_code == 200:
-            rows = r.json().get("data", {}).get("rows", [])
-            snap: Dict[str, Dict[str, Any]] = {}
-            for row in rows:
-                raw_sym = str(row.get("symbol") or "").upper().strip()
-                if not raw_sym or any(ch in raw_sym for ch in ("^", "/")):
-                    continue
-                sym = _normalize_yf_us_symbol(raw_sym)
-                snap[sym] = {
-                    "symbol": sym,
-                    "raw_symbol": raw_sym,
-                    "name": str(row.get("name") or "").strip(),
-                    "price": _parse_money(row.get("lastsale")),
-                    "change": _parse_money(row.get("netchange")),
-                    "change_pct": _parse_money(row.get("pctchange")),
-                    "volume": _parse_money(row.get("volume")),
-                    "market_cap": _parse_money(row.get("marketCap")),
-                    "sector": str(row.get("sector") or "").strip() or None,
-                    "industry": str(row.get("industry") or "").strip() or None,
-                    "country": str(row.get("country") or "United States").strip(),
-                }
-            if snap:
-                _nasdaq_quotes_cache = snap
-                try:
-                    with open(disk_path, "w", encoding="utf-8") as f:
-                        json.dump(snap, f)
-                except Exception:
-                    pass
-                return snap
-    except Exception as exc:
-        logger.warning(f"Nasdaq global screener snapshot failed: {exc}")
+    def _fetch_and_store():
+        global _nasdaq_quotes_cache, _nasdaq_refreshing
+        try:
+            h = {**_BROWSER_HEADERS, "Accept": "application/json"}
+            r = requests.get(NASDAQ_SCREENER_API_URL, headers=h, timeout=25)
+            if r.status_code == 200:
+                rows = r.json().get("data", {}).get("rows", [])
+                snap: Dict[str, Dict[str, Any]] = {}
+                for row in rows:
+                    raw_sym = str(row.get("symbol") or "").upper().strip()
+                    if not raw_sym or any(ch in raw_sym for ch in ("^", "/")):
+                        continue
+                    sym = _normalize_yf_us_symbol(raw_sym)
+                    snap[sym] = {
+                        "symbol": sym,
+                        "raw_symbol": raw_sym,
+                        "name": str(row.get("name") or "").strip(),
+                        "price": _parse_money(row.get("lastsale")),
+                        "change": _parse_money(row.get("netchange")),
+                        "change_pct": _parse_money(row.get("pctchange")),
+                        "volume": _parse_money(row.get("volume")),
+                        "market_cap": _parse_money(row.get("marketCap")),
+                        "sector": str(row.get("sector") or "").strip() or None,
+                        "industry": str(row.get("industry") or "").strip() or None,
+                        "country": str(row.get("country") or "United States").strip(),
+                    }
+                if snap:
+                    _nasdaq_quotes_cache = snap
+                    try:
+                        with open(disk_path, "w", encoding="utf-8") as f:
+                            json.dump(snap, f)
+                    except Exception:
+                        pass
+        except Exception as exc:
+            logger.warning(f"Nasdaq global screener snapshot failed: {exc}")
+        finally:
+            with _nasdaq_refresh_lock:
+                _nasdaq_refreshing = False
 
+    if not force_refresh:
+        global _nasdaq_refreshing
+        with _nasdaq_refresh_lock:
+            if not _nasdaq_refreshing:
+                _nasdaq_refreshing = True
+                threading.Thread(target=_fetch_and_store, daemon=True).start()
+        return _nasdaq_quotes_cache
+
+    _fetch_and_store()
     return _nasdaq_quotes_cache
 
 
@@ -501,7 +517,24 @@ def sync_india_universe(db) -> int:
     return len(final_map)
 
 
+def _bg_refresh_universe():
+    global _universe_bg_syncing
+    try:
+        with _sync_lock:
+            db = SessionLocal()
+            try:
+                sync_us_universe(db)
+                sync_india_universe(db)
+            finally:
+                db.close()
+    except Exception as exc:
+        logger.warning(f"Background universe sync failed: {exc}")
+    finally:
+        _universe_bg_syncing = False
+
+
 def ensure_ticker_master_synced(force: bool = False) -> Dict[str, Any]:
+    global _universe_bg_syncing
     with _sync_lock:
         db = SessionLocal()
         try:
@@ -516,6 +549,13 @@ def ensure_ticker_master_synced(force: bool = False) -> Dict[str, Any]:
 
             if not force and not stale:
                 return {"us_count": us_count, "india_count": in_count, "synced": False}
+
+            # If DB already has populated universe (e.g. from seed snapshot), refresh asynchronously
+            if not force and us_count > 1000 and in_count > 500:
+                if not _universe_bg_syncing:
+                    _universe_bg_syncing = True
+                    threading.Thread(target=_bg_refresh_universe, daemon=True).start()
+                return {"us_count": us_count, "india_count": in_count, "synced": False, "bg_refresh": True}
 
             us_added = sync_us_universe(db)
             in_added = sync_india_universe(db)
