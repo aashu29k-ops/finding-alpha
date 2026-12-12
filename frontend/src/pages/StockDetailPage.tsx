@@ -25,8 +25,11 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
-  Target
+  Target,
+  Share2
 } from 'lucide-react';
+import { ShareModal } from '../components/ShareModal';
+import { getPublicShareUrl, triggerNativeShare } from '../utils/share';
 
 const PERIOD_BUTTONS = [
   { label: '1D', period: '1d', interval: '5m' },
@@ -67,6 +70,7 @@ export const StockDetailPage: React.FC = () => {
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [watchlists, setWatchlists] = useState<any[]>([]);
   const [showWlModal, setShowWlModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadStockData = async () => {
@@ -317,6 +321,27 @@ export const StockDetailPage: React.FC = () => {
                 {quote?.change_pct ? `${quote.change_pct}%` : '--'}
               </div>
             </div>
+
+            <button
+              onClick={async () => {
+                const sym = ticker.toUpperCase();
+                const comp = dcfModel?.company_name || quote?.company || sym;
+                const px = quote?.price ? `${curSym}${Number(quote.price).toFixed(2)}` : dcfModel?.market_price ? `${curSym}${Number(dcfModel.market_price).toFixed(2)}` : '';
+                const status = await triggerNativeShare({
+                  title: `${sym} (${comp}) — Finding Alpha`,
+                  text: `Analyze ${sym} (${comp}${px ? `, ${px}` : ''}) fundamentals, 3-Statement DCF & Buffet Screen on Finding Alpha:`,
+                  url: getPublicShareUrl(`/stock/${encodeURIComponent(sym)}`),
+                });
+                if (status === 'unsupported') {
+                  setShowShareModal(true);
+                }
+              }}
+              className="p-2.5 bg-[#161f30] hover:bg-blue-600 hover:text-white text-blue-300 border border-[#243049] rounded-md transition-colors"
+              title="Share Stock Analysis"
+              aria-label="Share Stock Analysis"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
 
             <button
               onClick={() => setShowWlModal(true)}
@@ -1795,6 +1820,13 @@ export const StockDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ShareModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        title={`${ticker.toUpperCase()} (${dcfModel?.company_name || quote?.company || ticker.toUpperCase()}) — Finding Alpha`}
+        text={`Analyze ${ticker.toUpperCase()} (${dcfModel?.company_name || quote?.company || ticker.toUpperCase()}) fundamentals, 3-Statement DCF & Buffet Screen on Finding Alpha:`}
+        path={`/stock/${encodeURIComponent(ticker.toUpperCase())}`}
+      />
     </div>
   );
 };

@@ -3,9 +3,16 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+
   body {
     @apply bg-[#0a0d14] text-slate-100 font-sans;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* Custom scrollbars for professional terminal feel */
@@ -23,6 +30,14 @@
   ::-webkit-scrollbar-thumb:hover {
     background: #3b82f6;
   }
+}
+
+.pb-safe {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 .terminal-card {

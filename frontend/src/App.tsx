@@ -18,9 +18,9 @@ export const App: React.FC = () => {
     <BrowserRouter>
       <div className="min-h-screen bg-[#0a0d14] text-slate-100 flex flex-col font-sans">
         <Header />
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 md:overflow-hidden">
           <Sidebar />
-          <main className="flex-1 overflow-y-auto pb-20 md:pb-8">
+          <main className="flex-1 min-w-0 md:overflow-y-auto pb-24 md:pb-8">
             <Routes>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/screener" element={<ScreenerPage />} />
