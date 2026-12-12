@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: finding-alpha
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    # Optional: if upgrading from free -> starter, uncomment disk for persistent SQLite:
+    # disk:
+    #   name: finding-alpha-data
+    #   mountPath: /app/backend/data
+    #   sizeGB: 1

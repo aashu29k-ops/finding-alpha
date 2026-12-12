@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Finding Alpha</string>
+    <string name="title_activity_main">Finding Alpha</string>
+    <string name="package_name">com.findingalpha.terminal</string>
+    <string name="custom_url_scheme">com.findingalpha.terminal</string>
+</resources>

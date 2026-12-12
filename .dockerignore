@@ -1,0 +1,14 @@
+frontend/node_modules
+frontend/dist
+frontend/android
+backend/__pycache__
+backend/**/__pycache__
+backend/*.db
+backend/cache
+buffet_cache
+.git
+.github
+*.apk
+*.zip
+*.log
+.env

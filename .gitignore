@@ -1,0 +1,17 @@
+frontend/node_modules/
+frontend/dist/
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/local.properties
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+backend/*.db
+backend/cache/
+buffet_cache/
+.env
+*.keystore
+*.jks
+*.zip
+*.apk

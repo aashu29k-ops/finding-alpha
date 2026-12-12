@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#0a0d14] text-slate-100 font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Custom scrollbars for professional terminal feel */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0f1420;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #243049;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3b82f6;
+  }
+}
+
+.terminal-card {
+  @apply bg-[#111622] border border-[#1f293d] rounded-lg shadow-sm;
+}
+
+.terminal-header {
+  @apply text-xs font-semibold uppercase tracking-wider text-slate-400;
+}
+
+.price-up {
+  @apply text-emerald-400;
+}
+
+.price-down {
+  @apply text-rose-500;
+}

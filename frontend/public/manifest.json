@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "short_name": "Finding Alpha",
+  "name": "Finding Alpha",
+  "description": "Institutional-grade US & India equity research, 3-Statement DCF, Buffett Screener, Options GEX, and Market Brief terminal.",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "background_color": "#0a0d14",
+  "theme_color": "#0a0d14",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["finance", "business"]
+}

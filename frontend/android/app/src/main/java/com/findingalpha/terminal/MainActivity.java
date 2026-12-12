@@ -1,0 +1,5 @@
+package com.findingalpha.terminal;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}
