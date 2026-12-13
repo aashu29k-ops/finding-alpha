@@ -90,6 +90,12 @@ export interface NewsItem {
   summary?: string;
   published?: string;
   date?: string;
+  category?: string;
+  category_theme?: string;
+  ticker_tags?: string[];
+  news_sentiment?: { label: string; type_tag?: string; is_investment_signal?: boolean };
+  fundamental_impact?: { level: string; reason?: string; type_tag?: string };
+  market_reaction?: { status: string; direction?: string; type_tag?: string };
 }
 
 export interface OptionContract {

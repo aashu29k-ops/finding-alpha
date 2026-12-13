@@ -257,9 +257,7 @@ def fetch_india_financials(symbol: str, force_refresh: bool = False) -> Dict[str
 
         ebit = extracted.get("operating_income")
         da = extracted.get("depreciation_amortization")
-        ebitda = extracted.get("ebitda")
-        if ebitda is None and ebit is not None:
-            ebitda = ebit + (abs(da) if da is not None else 0.0)
+        ebitda = (ebit + abs(da)) if (ebit is not None and da is not None) else extracted.get("ebitda")
 
         int_exp = abs(extracted["interest_expense"]) if extracted.get("interest_expense") is not None else None
         ni = extracted.get("net_income")
@@ -334,11 +332,17 @@ def fetch_india_financials(symbol: str, force_refresh: bool = False) -> Dict[str
     latest_row = dict(annual_rows[-1])
     if shares_info:
         latest_row["diluted_shares"] = float(shares_info)
+    latest_row["period_label"] = f"FY{latest_row.get('fiscal_year')} ({latest_row.get('period_end')})"
+    latest_row["cash_and_marketable_securities"] = latest_row.get("cash_and_equivalents")
+    latest_row["cash_definition"] = (
+        "Cash & cash equivalents (and short-term investments if included in Yahoo Finance CashAndCashEquivalents row)"
+    )
+    latest_row["cash_type_tag"] = "REPORTED"
 
     payload = {
         "is_india_filer": True,
         "is_sec_filer": False,
-        "filing_source": "Ind-AS (NSE/BSE)",
+        "filing_source": "Yahoo Finance (Ind-AS Annual Statements)",
         "currency": "INR",
         "ticker": sym,
         "fetched_symbol": chosen_symbol,
@@ -349,6 +353,11 @@ def fetch_india_financials(symbol: str, force_refresh: bool = False) -> Dict[str
         "beta": float(beta) if beta else None,
         "market_price": float(price) if price else None,
         "prev_close": float(prev_close) if prev_close else None,
+        "trailing_eps": float(info["trailingEps"]) if info.get("trailingEps") is not None else None,
+        "forward_eps": float(info["forwardEps"]) if info.get("forwardEps") is not None else None,
+        "trailing_pe": float(info["trailingPE"]) if info.get("trailingPE") is not None else None,
+        "forward_pe": float(info["forwardPE"]) if info.get("forwardPE") is not None else None,
+        "analyst_opinions": int(info["numberOfAnalystOpinions"]) if info.get("numberOfAnalystOpinions") is not None else None,
         "promoter_holding_pct": round(insider_pct, 2) if insider_pct is not None else None,
         "institutional_holding_pct": round(inst_pct, 2) if inst_pct is not None else None,
         "dividend_yield_pct": round(div_yield_pct, 2) if div_yield_pct is not None else None,

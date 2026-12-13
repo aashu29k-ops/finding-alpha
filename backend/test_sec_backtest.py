@@ -51,10 +51,17 @@ class TestFindingAlphaSecAndBacktest(unittest.TestCase):
         self.assertGreater(pit_post["ttm"]["diluted_shares"], 15_000_000_000)
 
     def test_03_valuation_and_macro_buffett_indicator(self):
-        bi = get_macro_buffett_indicator()
-        self.assertIsNotNone(bi["ratio_pct"])
-        self.assertGreater(bi["wilshire_5000_billions"], 10000)
-        self.assertGreater(bi["us_gdp_billions"], 10000)
+        bi_official = get_macro_buffett_indicator()
+        self.assertGreater(bi_official["ratio_pct"], 50)
+        self.assertGreater(bi_official["wilshire_5000_billions"], 10000)
+        self.assertGreater(bi_official["us_gdp_billions"], 10000)
+        self.assertEqual(bi_official["type_tag"], "CALCULATED")
+
+        bi_override = get_macro_buffett_indicator(gdp_trillion_input=29.0)
+        self.assertIsNotNone(bi_override["ratio_pct"])
+        self.assertGreater(bi_override["wilshire_5000_billions"], 10000)
+        self.assertEqual(bi_override["us_gdp_billions"], 29000.0)
+        self.assertEqual(bi_override["type_tag"], "ASSUMPTION")
 
         aapl = get_sec_stock_analysis("AAPL")
         self.assertTrue(aapl["is_sec_filer"])
@@ -84,6 +91,12 @@ class TestFindingAlphaSecAndBacktest(unittest.TestCase):
         r_macro = requests.get(f"{API_BASE}/api/sec/macro/buffett-indicator", timeout=15)
         self.assertEqual(r_macro.status_code, 200)
         self.assertIsNotNone(r_macro.json().get("ratio_pct"))
+        self.assertEqual(r_macro.json().get("type_tag"), "CALCULATED")
+
+        r_macro_user = requests.get(f"{API_BASE}/api/sec/macro/buffett-indicator?gdp_trillion=29.0", timeout=15)
+        self.assertEqual(r_macro_user.status_code, 200)
+        self.assertIsNotNone(r_macro_user.json().get("ratio_pct"))
+        self.assertEqual(r_macro_user.json().get("type_tag"), "ASSUMPTION")
 
         r_sec = requests.get(f"{API_BASE}/api/sec/AAPL/analysis", timeout=15)
         self.assertEqual(r_sec.status_code, 200)

@@ -8,7 +8,7 @@ Layer 3  ENTRY / EXIT     : rule-based entry zone, stop-loss, targets, fundament
 
 Status of each check: PASS | FAIL | NA (data unavailable - never invented)
 Layer status           : PASS (all blocking checks pass) | FAIL (any blocking check fails)
-                         | UNVERIFIED (no failures, but some blocking data is N/A)
+                         | INCOMPLETE (no failures, but some blocking data is N/A)
 Pipeline stage         : 0 = fails L1, 1 = passes L1, 2 = passes L1+L2, 3 = passes L1+L2+L3
 Labels                 : FACT (reported / market data or arithmetic on it),
                          INTERPRETATION (judgement rules), ASSUMPTION (model inputs / estimates)
@@ -88,7 +88,7 @@ def _check(
     display: str,
     threshold: str,
     status: str,
-    tag: str = "FACT",
+    tag: str = "REPORTED",
     blocking: bool = True,
     note: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -112,7 +112,7 @@ def _layer_status(checks: List[Dict[str, Any]]) -> str:
         return "FAIL"
     if blocking and all(c["status"] == "PASS" for c in blocking):
         return "PASS"
-    return "UNVERIFIED"
+    return "INCOMPLETE"
 
 
 def _cache_get(key: str, ttl_hours: float) -> Optional[Dict[str, Any]]:
@@ -222,19 +222,19 @@ def classify_valuation(
     if mos >= buy_mos:
         verdict = "UNDERVALUED"
         code = "DEEP_UNDERVALUED"
-        label = f"Undervalued · Buy Zone ({mos:.1f}% below IV)"
+        label = f"Below Base Value (≥{buy_mos:g}% MoS; {mos:.1f}% below base IV)"
     elif mos >= 10.0:
         verdict = "UNDERVALUED"
         code = "UNDERVALUED"
-        label = f"Undervalued ({mos:.1f}% below IV)"
+        label = f"Below Base Value ({mos:.1f}% below base IV)"
     elif mos >= -10.0:
         verdict = "FAIRLY VALUED"
         code = "FAIR"
-        label = f"Fairly Valued ({price_vs_iv:+.1f}% vs IV)"
+        label = f"Near Base Value ({price_vs_iv:+.1f}% vs base IV)"
     else:
         verdict = "OVERVALUED"
         code = "OVERVALUED"
-        label = f"Overvalued ({abs(price_vs_iv):.1f}% above IV)"
+        label = f"Above Base Value ({abs(price_vs_iv):.1f}% above base IV)"
 
     return {
         "verdict": verdict,
@@ -242,7 +242,8 @@ def classify_valuation(
         "label": label,
         "price_vs_iv_pct": round(price_vs_iv, 1),
         "margin_of_safety_pct": round(mos, 1),
-        "summary": f"Price {_fmt_px(p, currency_symbol)} vs IV {_fmt_px(v, currency_symbol)} (buy zone ≥ {buy_mos:g}% MoS)",
+        "summary": f"Price {_fmt_px(p, currency_symbol)} vs Base IV {_fmt_px(v, currency_symbol)} (≥{buy_mos:g}% MoS reference)",
+        "non_advisory_note": "Price vs. base-case intrinsic value comparison only — not a buy/sell recommendation.",
         "tag": "ASSUMPTION",
     }
 
@@ -357,7 +358,7 @@ def _score_text(text: str) -> int:
 
 
 def compute_sentiment(symbol: str, force_refresh: bool = False) -> Dict[str, Any]:
-    key = f"SENT30_{symbol.upper()}"
+    key = f"SENT30_V2_{symbol.upper()}"
     if not force_refresh:
         cached = _cache_get(key, SENT_TTL_HOURS)
         if cached:
@@ -368,13 +369,13 @@ def compute_sentiment(symbol: str, force_refresh: bool = False) -> Dict[str, Any
     articles: List[Dict[str, Any]] = []
     try:
         from services.news_summary import _fetch_yfinance_ticker_news
-        for a in _fetch_yfinance_ticker_news(symbol) or []:
+        for a in _fetch_yfinance_ticker_news(symbol, strict_headline_match=True) or []:
             if (a.get("published_ts") or 0) >= cutoff:
                 articles.append(a)
     except Exception as exc:
         logger.warning(f"sentiment news failed {symbol}: {exc}")
 
-    news_scores = [_score_text(f"{a.get('title', '')} {a.get('summary', '')}") for a in articles]
+    news_scores = [_score_text(a.get("title", "")) for a in articles]
     pos = sum(1 for s in news_scores if s > 0)
     neg = sum(1 for s in news_scores if s < 0)
 
@@ -446,33 +447,142 @@ def compute_sentiment(symbol: str, force_refresh: bool = False) -> Dict[str, Any
     return data
 
 
-# ─── Moat type classification (INTERPRETATION) ─────────────────────────────
+# ─── Evidence-Backed Heuristic Moat Classification (Phase 3) ────────────────
 
-def classify_moat_type(model: Dict[str, Any]) -> Dict[str, str]:
+MOAT_RUBRIC: List[Dict[str, str]] = [
+    {
+        "moat_type": "Intangible Assets",
+        "required_evidence": "R&D/IP-intensive sector + R&D Intensity ≥ 8% of revenue + 5Y Avg ROIC ≥ 15%.",
+    },
+    {
+        "moat_type": "Switching Costs",
+        "required_evidence": "Mission-critical software/IT/equipment/workflow sector + 5Y Avg ROIC ≥ 15% + (Gross Margin 5Y Std ≤ 6.0% or FCF Conversion ≥ 70%).",
+    },
+    {
+        "moat_type": "Network Effects",
+        "required_evidence": "Platform/marketplace/exchange/payments sector + 5Y Avg ROIC ≥ 15% + FCF Conversion ≥ 70%.",
+    },
+    {
+        "moat_type": "Brand",
+        "required_evidence": "Consumer franchise sector ONLY (gross margin alone cannot qualify) + 5Y Gross Margin ≥ 40% + Gross Margin Std ≤ 4.5% + 5Y ROIC ≥ 15%.",
+    },
+    {
+        "moat_type": "Cost Advantage",
+        "required_evidence": "Low gross margin (< 35%) paired with 5Y Avg ROIC ≥ 15% and positive FCF conversion (unit-cost/scale edge).",
+    },
+    {
+        "moat_type": "Scale",
+        "required_evidence": "5Y Avg ROIC ≥ 15% backed by Stable/Expanding ROIC trend or FCF Conversion ≥ 65% without a narrower archetype.",
+    },
+]
+
+
+def evaluate_heuristic_moat(model: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Evidence-backed heuristic moat classifier across Brand, Cost Advantage,
+    Network Effects, Switching Costs, Intangible Assets, Scale, or None.
+    Explicitly labeled HEURISTIC with quantitative evidence & published rubric.
+    """
     hb = model.get("historical_baseline", {}) or {}
     moat = model.get("moat_analysis", {}) or {}
-    score = moat.get("moat_score") or 0
+    score = int(moat.get("moat_score") or 0)
     txt = f"{model.get('sector') or ''} {model.get('industry') or ''}".lower()
-    gm = _f(hb.get("gross_margin_5y_pct"))
-    roic = _f(hb.get("roic_5y_avg_pct"))
 
-    if score < 5:
-        return {"type": "None", "reason": f"Moat score {score}/10 below 5 - no durable advantage evident in the numbers"}
-    if any(k in txt for k in ("internet content", "interactive media", "credit services", "financial data",
-                              "stock exchange", "internet retail", "social", "marketplace", "payment")):
-        return {"type": "Network", "reason": "Platform / payments / marketplace industry where each user adds value for others"}
-    if any(k in txt for k in ("software", "information technology services", "it services", "semiconductor equipment",
-                              "medical devices", "medical instruments", "electronic design", "data processing")):
-        return {"type": "Switching cost", "reason": "Mission-critical software / equipment that customers find costly to replace"}
-    if gm is not None and gm >= 40 and any(k in txt for k in ("consumer", "beverage", "household", "personal products",
-                                                               "apparel", "footwear", "luxury", "packaged foods",
-                                                               "tobacco", "confection", "restaurant", "fmcg")):
-        return {"type": "Brand", "reason": f"Consumer franchise with 5Y avg gross margin {gm:.1f}% (pricing power)"}
-    if gm is not None and gm < 35 and roic is not None and roic >= 15:
-        return {"type": "Cost advantage", "reason": f"Low gross margin ({gm:.1f}%) yet ROIC {roic:.1f}% - scale / low-cost operator"}
-    if gm is not None and gm >= 50:
-        return {"type": "Brand", "reason": f"Very high 5Y avg gross margin ({gm:.1f}%) indicates pricing power"}
-    return {"type": "Cost advantage", "reason": "Returns above cost of capital without a clear brand / network signal"}
+    gm = _f(hb.get("gross_margin_rev_weighted_5y_pct")) or _f(hb.get("gross_margin_5y_pct"))
+    gm_std = _f(hb.get("gross_margin_std_5y_pct"))
+    roic = _f(hb.get("roic_5y_avg_pct"))
+    roic_trend = hb.get("roic_trend") or "Insufficient Data"
+    roic_delta = _f(hb.get("roic_trend_delta_pp"))
+    rd_int = _f(hb.get("rd_intensity_pct"))
+    reinv = _f(hb.get("reinvestment_rate_pct"))
+    reinv_basis = hb.get("reinvestment_basis") or "Reinvestment Rate"
+    fcf_conv = _f(hb.get("fcf_conversion_pct"))
+
+    evidence = {
+        "roic_5y_pct": roic,
+        "roic_trend": roic_trend,
+        "roic_trend_delta_pp": roic_delta,
+        "gross_margin_5y_pct": gm,
+        "gross_margin_std_5y_pct": gm_std,
+        "rd_intensity_pct": rd_int,
+        "reinvestment_rate_pct": reinv,
+        "reinvestment_basis": reinv_basis,
+        "fcf_conversion_pct": fcf_conv,
+    }
+
+    matched_types: List[str] = []
+    reasons: List[str] = []
+
+    has_roic_edge = roic is not None and roic >= 15.0
+    if score >= 5 and has_roic_edge:
+        if (
+            any(k in txt for k in ("semiconductor", "pharma", "biotech", "medical", "aerospace", "software", "technology", "hardware", "drug", "chemical"))
+            and rd_int is not None and rd_int >= 8.0
+        ):
+            matched_types.append("Intangible Assets")
+            reasons.append(f"R&D intensity ({rd_int:.1f}% of rev) + 5Y ROIC ({roic:.1f}%) indicate IP/engineering barriers")
+
+        if (
+            any(k in txt for k in ("software", "information technology services", "it services", "semiconductor", "medical devices", "electronic design", "data processing", "enterprise"))
+            and ((gm_std is not None and gm_std <= 6.0) or (fcf_conv is not None and fcf_conv >= 70.0) or (rd_int is not None and rd_int >= 6.0))
+        ):
+            matched_types.append("Switching Costs")
+            reasons.append(f"Mission-critical platform/workflow ecosystem backed by {roic:.1f}% ROIC" + (f" and {fcf_conv:.1f}% FCF conversion" if fcf_conv is not None else ""))
+
+        if (
+            any(k in txt for k in ("internet content", "interactive media", "credit services", "financial data", "stock exchange", "internet retail", "marketplace", "payment"))
+            and (fcf_conv is None or fcf_conv >= 65.0)
+        ):
+            matched_types.append("Network Effects")
+            reasons.append(f"Two-sided platform/network economics supported by {roic:.1f}% 5Y ROIC")
+
+        # Strict Brand Rule: consumer sector + high GM + stable GM + ROIC >= 15% (gross margin alone NEVER grants Brand)
+        is_consumer = any(k in txt for k in (
+            "consumer", "beverage", "household", "personal products", "apparel",
+            "footwear", "luxury", "packaged foods", "tobacco", "confection", "restaurant", "fmcg",
+        ))
+        gm_stable = gm_std is not None and gm_std <= 4.5
+        if is_consumer and gm is not None and gm >= 40.0 and gm_stable:
+            matched_types.append("Brand")
+            reasons.append(f"Consumer franchise with {gm:.1f}% 5Y gross margin (std {gm_std:.2f}%), {roic:.1f}% ROIC")
+
+        if gm is not None and gm < 35.0 and (fcf_conv is None or fcf_conv >= 50.0):
+            matched_types.append("Cost Advantage")
+            reasons.append(f"Gross margin {gm:.1f}% paired with {roic:.1f}% ROIC reflects unit-cost efficiency")
+
+        if not matched_types and (roic_trend in ("Stable", "Expanding") or (fcf_conv is not None and fcf_conv >= 65.0)):
+            matched_types.append("Scale")
+            reasons.append(f"{roic:.1f}% 5Y ROIC ({roic_trend} trend)" + (f" & {fcf_conv:.1f}% FCF conversion" if fcf_conv is not None else ""))
+
+    if not matched_types:
+        primary_type = "None"
+        tier = "None"
+        reason = (
+            f"Heuristic score {score}/10 — insufficient quantitative moat evidence "
+            f"(ROIC {f'{roic:.1f}%' if roic is not None else 'N/A'}, R&D {f'{rd_int:.1f}%' if rd_int is not None else 'N/A'}, FCF conv {f'{fcf_conv:.1f}%' if fcf_conv is not None else 'N/A'})."
+        )
+    else:
+        primary_type = matched_types[0]
+        tier = "Wide" if score >= 8 else ("Narrow" if score >= 5 else "None")
+        reason = " | ".join(reasons)
+
+    return {
+        "is_heuristic": True,
+        "label": "Heuristic Moat Assessment (0–10)",
+        "score": score,
+        "tier": tier,
+        "primary_type": primary_type,
+        "moat_types": matched_types or ["None"],
+        "reason": reason,
+        "evidence": evidence,
+        "rubric": MOAT_RUBRIC,
+        "type_tag": "HEURISTIC (CALCULATED + RULE)",
+    }
+
+
+def classify_moat_type(model: Dict[str, Any]) -> Dict[str, str]:
+    res = evaluate_heuristic_moat(model)
+    return {"type": res["primary_type"], "reason": res["reason"]}
 
 
 # ─── Main evaluator ────────────────────────────────────────────────────────
@@ -494,7 +604,19 @@ def evaluate_buffet_layers(model: Dict[str, Any], force_refresh: bool = False) -
     min_10y = int(cfg["min_years_for_10y_avg"])
 
     segment = market_cap_segment(mcap, market, cfg)
-    valuation = classify_valuation(price, iv, mos, cfg, sym)
+    y1_check = model.get("year1_revenue_check") or {}
+    if y1_check.get("withhold_verdict"):
+        valuation = {
+            "verdict": "WITHHELD",
+            "code": "WITHHELD",
+            "label": "Verdict Withheld (Year 1 Revenue Check Failed)",
+            "price_vs_iv_pct": None,
+            "margin_of_safety_pct": None,
+            "summary": y1_check.get("warning") or "Year 1 revenue below YTD + guided remaining quarters.",
+            "tag": "CALCULATED",
+        }
+    else:
+        valuation = classify_valuation(price, iv, mos, cfg, sym)
 
     # ── LAYER 1: HARD FILTERS ────────────────────────────────────────────
     l1: List[Dict[str, Any]] = []
@@ -559,53 +681,114 @@ def evaluate_buffet_layers(model: Dict[str, Any], force_refresh: bool = False) -
     ))
 
     if market == "IN":
-        l1.append(_check("promoter_pledged", "Promoter Pledged %", None, "Data N/A",
-                         f"= {cfg['max_promoter_pledged_pct']:g}%", "NA",
-                         blocking=bool(cfg.get("india_pledge_blocks_pass", False)),
-                         note="Pledge % is not provided by the free data source. Verify on NSE/BSE shareholding pattern before acting."))
+        nse_shp: Dict[str, Any] = {}
+        try:
+            from services.filing_thesis import get_nse_shareholding_snapshot
+            nse_shp = get_nse_shareholding_snapshot(model["symbol"], force_refresh=force_refresh)
+        except Exception:
+            nse_shp = {}
+
+        pledged_pct = _f(nse_shp.get("promoter_pledged_pct"))
+        disclosed_flag = nse_shp.get("promoter_pledged_disclosed")
+        shp_date = nse_shp.get("as_of_date")
+        if nse_shp.get("promoter_holding_pct") is not None and model.get("promoter_holding_pct") is None:
+            model["promoter_holding_pct"] = nse_shp.get("promoter_holding_pct")
+
+        if pledged_pct is not None:
+            l1.append(_check(
+                "promoter_pledged", "Promoter Pledged %", pledged_pct,
+                f"{pledged_pct:.2f}% (Promoter {nse_shp.get('promoter_holding_pct')}% · {shp_date or 'NSE'})",
+                f"= {cfg['max_promoter_pledged_pct']:g}%",
+                "PASS" if pledged_pct <= float(cfg["max_promoter_pledged_pct"]) else "FAIL",
+                blocking=bool(cfg.get("india_pledge_blocks_pass", False)),
+                tag="REPORTED",
+                note=f"Sourced from NSE India Official Shareholding XBRL ({shp_date or 'latest'})",
+            ))
+        elif disclosed_flag is True:
+            l1.append(_check(
+                "promoter_pledged", "Promoter Pledged %", None, "Pledged (see XBRL)",
+                f"= {cfg['max_promoter_pledged_pct']:g}%", "FAIL",
+                blocking=bool(cfg.get("india_pledge_blocks_pass", False)),
+                tag="REPORTED",
+                note="NSE Shareholding XBRL indicates promoter encumbrance/pledging; review XBRL filing.",
+            ))
+        else:
+            l1.append(_check(
+                "promoter_pledged", "Promoter Pledged %", None, "Data N/A",
+                f"= {cfg['max_promoter_pledged_pct']:g}%", "NA",
+                blocking=bool(cfg.get("india_pledge_blocks_pass", False)),
+                note="NSE shareholding XBRL pledge flag unavailable; check NSE/BSE shareholding tab.",
+            ))
     else:
         l1.append(_check("promoter_pledged", "Promoter Pledging", None, "Not applicable", "-", "NA", blocking=False,
                          note="Pledging data not available for US"))
 
     buy_zone = round(iv * (1 - float(cfg["margin_of_safety"])), 2) if iv else None
     if iv is None or price is None:
-        l1.append(_check("margin_of_safety", "Price ≤ 0.7 x Intrinsic Value", mos, "N/A",
+        l1.append(_check("margin_of_safety", "Price ≤ 0.7 x Base Intrinsic Value", mos, "N/A",
                          f"MoS ≥ {cfg['margin_of_safety'] * 100:g}%", "NA", tag="ASSUMPTION",
-                         note="Intrinsic value could not be computed from available filings"))
+                         note="Base intrinsic value could not be computed or was withheld"))
     else:
         l1.append(_check(
-            "margin_of_safety", f"Price ≤ {1 - cfg['margin_of_safety']:.2f} x Intrinsic Value", mos,
-            f"MoS {mos:.1f}% · {_fmt_px(price, sym)} vs buy ≤ {_fmt_px(buy_zone, sym)}",
+            "margin_of_safety", f"Price ≤ {1 - cfg['margin_of_safety']:.2f} x Base Intrinsic Value", mos,
+            f"MoS {mos:.1f}% · {_fmt_px(price, sym)} vs ≤ {_fmt_px(buy_zone, sym)}",
             f"MoS ≥ {cfg['margin_of_safety'] * 100:g}%",
             "PASS" if price <= buy_zone else "FAIL", tag="ASSUMPTION",
-            note=f"IV method: {dcf.get('iv_method') or 'N/A'} (model estimate)",
+            note=f"IV method: {dcf.get('iv_method') or 'N/A'} (comparison only; not advice)",
         ))
 
     l1_status = _layer_status(l1)
+    l1_failed_items = [
+        {"key": c["key"], "label": c["label"], "display": c["display"], "threshold": c["threshold"], "note": c.get("note")}
+        for c in l1 if c["status"] == "FAIL"
+    ]
+    l1_na_items = [
+        {"key": c["key"], "label": c["label"], "display": c["display"], "threshold": c["threshold"], "note": c.get("note")}
+        for c in l1 if c["status"] == "NA" and c.get("blocking")
+    ]
+    if l1_failed_items:
+        fail_desc = ", ".join(f"{f['label']} ({f['display']} vs {f['threshold']})" for f in l1_failed_items)
+        l1_summary_line = f"{len(l1_failed_items)} criterion(a) failed: {fail_desc}."
+    elif l1_na_items:
+        na_desc = ", ".join(n["label"] for n in l1_na_items)
+        l1_summary_line = f"0 failures; {len(l1_na_items)} blocking criterion(a) incomplete ({na_desc})."
+    else:
+        l1_summary_line = "All blocking Buffett-style quality screen criteria passed."
+    l1_failed_summary = {
+        "failed_count": len(l1_failed_items),
+        "na_blocking_count": len(l1_na_items),
+        "failed_checks": l1_failed_items,
+        "na_checks": l1_na_items,
+        "summary_line": l1_summary_line,
+    }
 
-    # ── LAYER 2: SCORECARD ──────────────────────────────────────────────
+    # ── LAYER 2: SCORECARD & HEURISTIC MOAT ──────────────────────────────
     tech = compute_technicals(model["symbol"], force_refresh=force_refresh)
     sent = compute_sentiment(model["symbol"], force_refresh=force_refresh)
-    moat_type = classify_moat_type(model)
-    moat_score = moat.get("moat_score")
+    moat_assessment = evaluate_heuristic_moat(model)
+    moat_type = {"type": moat_assessment["primary_type"], "reason": moat_assessment["reason"]}
+    moat_score = moat_assessment["score"]
 
     l2: List[Dict[str, Any]] = []
     l2.append(_check("moat_score", "Moat Score (0-10)", _f(moat_score),
                      "N/A" if moat_score is None else f"{moat_score}/10 · {moat_type['type']}",
                      f"≥ {cfg['layer2_min_moat_score']}", "NA" if moat_score is None else
                      ("PASS" if moat_score >= int(cfg["layer2_min_moat_score"]) else "FAIL"),
-                     tag="INTERPRETATION", note=moat_type["reason"]))
+                     tag="ASSUMPTION", note=moat_type["reason"]))
     s_label = sent.get("label", "N/A")
-    l2.append(_check("sentiment", "Sentiment (30D news + analysts)", _f(sent.get("score")),
-                     f"{s_label} (score {sent.get('score', 0):+d}; {sent.get('news_count', 0)} stories, "
+    l2.append(_check("sentiment", "Headline Tone & Analyst Activity (30D)", _f(sent.get("score")),
+                     f"{s_label} (score {sent.get('score', 0):+d}; {sent.get('news_count', 0)} ticker-matched stories, "
                      f"{sent.get('analyst_upgrades', 0)}↑/{sent.get('analyst_downgrades', 0)}↓ ratings)",
-                     "Not Bearish", "NA" if s_label == "N/A" else ("FAIL" if s_label == "Bearish" else "PASS"),
-                     tag="INTERPRETATION", note=None if s_label != "N/A" else "No news or rating changes in the last 30 days"))
-    a_status = badge.get("status") or "UNAVAILABLE"
-    l2.append(_check("audit_quality", "Accounting Audit Gate", None,
+                     "Descriptive context", "NA" if s_label == "N/A" else ("FAIL" if s_label == "Bearish" else "PASS"),
+                     tag="CALCULATED",
+                     note="No ticker-matched headlines or rating changes in last 30 days" if s_label == "N/A"
+                     else "Descriptive tone & analyst activity only (not an investment signal)"))
+    a_status = badge.get("status") or "NOT_AVAILABLE"
+    l2.append(_check("audit_quality", "Reconciliation Checks", None,
                      f"{a_status} · BS {badge.get('balance_sheet_check', 'N/A')} · CF {badge.get('cash_flow_check', 'N/A')}",
-                     "VERIFIED or PARTIAL", "PASS" if a_status in ("VERIFIED", "PARTIAL") else
-                     ("FAIL" if a_status == "WARNING" else "NA")))
+                     "CHECKS_PASSED or PARTIAL_CHECKS", "PASS" if a_status in ("CHECKS_PASSED", "PARTIAL_CHECKS", "VERIFIED", "PARTIAL") else
+                     ("FAIL" if a_status in ("CHECK_WARNING", "WARNING") else "NA"),
+                     tag="CALCULATED"))
     if tech:
         l2.append(_check("technical_position", "Technical Position (context)", _f(tech.get("rsi14")),
                          f"{tech['label']} · RSI {tech.get('rsi14')} · {tech.get('pct_from_200dma'):+.1f}% vs 200 DMA"
@@ -714,23 +897,117 @@ def evaluate_buffet_layers(model: Dict[str, Any], force_refresh: bool = False) -
             "total": len(checks),
         }
 
+    # ── 4 SEPARATE UNCOMBINED RATINGS (Phase 3: Quality vs. Valuation) ────
+    roe_5y = _f(hb.get("roe_5y_avg_pct"))
+    roic_5y = _f(hb.get("roic_5y_avg_pct"))
+    op_m = _f(hb.get("operating_margin_ttm_pct"))
+    fcf_conv = _f(hb.get("fcf_conversion_pct"))
+    bq_signals = sum([
+        1 if (roe_5y is not None and roe_5y > 15.0) else 0,
+        1 if (roic_5y is not None and roic_5y > 15.0) else 0,
+        1 if (op_m is not None and op_m >= 15.0) else 0,
+        1 if (fcf_conv is not None and fcf_conv >= 70.0) else 0,
+        1 if (rg is not None and rg > 10.0) else 0,
+    ])
+    bq_rating = "Incomplete" if (roe_5y is None and roic_5y is None) else ("Strong" if bq_signals >= 4 else "Moderate" if bq_signals >= 2 else "Weak")
+    roic_tr = hb.get("roic_trend") or "Insufficient Data"
+    bq_evidence = [
+        f"5Y Avg ROE: {f'{roe_5y:.1f}%' if roe_5y is not None else 'N/A'}",
+        f"5Y Avg ROIC: {f'{roic_5y:.1f}% ({roic_tr})' if roic_5y is not None else 'N/A'}",
+        f"TTM Op Margin: {f'{op_m:.1f}%' if op_m is not None else 'N/A'} · 5Y Sales CAGR: {f'{rg:.1f}%' if rg is not None else 'N/A'}",
+        f"5Y FCF Conversion: {f'{fcf_conv:.1f}%' if fcf_conv is not None else 'N/A'}",
+    ]
+
+    cash_tot = _f(dcf.get("cash_and_equivalents"))
+    debt_tot = _f(dcf.get("total_debt"))
+    curr_r = _f(hb.get("current_ratio"))
+    fh_signals = sum([
+        1 if (is_fin or (de is not None and de <= 0.5)) else 0,
+        1 if (is_fin or hb.get("debt_free") or (ic is not None and ic > 4.0)) else 0,
+        1 if (curr_r is not None and curr_r >= 1.2) else 0,
+        1 if (cash_tot is not None and debt_tot is not None and cash_tot >= debt_tot) else 0,
+    ])
+    fh_rating = "Incomplete" if (not is_fin and de is None and curr_r is None) else ("Strong" if fh_signals >= 3 else "Moderate" if fh_signals >= 2 else "Weak")
+    fh_evidence = [
+        f"Debt / Equity: {f'{de:.2f}x' if de is not None else ('N/A (Financial)' if is_fin else 'N/A')}",
+        f"Interest Coverage: {'Debt-Free' if hb.get('debt_free') else (f'{ic:.1f}x' if ic is not None else 'N/A')}",
+        f"Current Ratio: {f'{curr_r:.2f}x' if curr_r is not None else 'N/A'}",
+        f"Net Cash Position: {'Net Cash' if (cash_tot or 0) >= (debt_tot or 0) else 'Net Debt'}",
+    ]
+
+    val_range = model.get("valuation_range") or {}
+    val_code = valuation.get("verdict")
+    val_sep_rating = (
+        "Withheld" if val_code == "WITHHELD"
+        else "Below Base Value" if val_code == "UNDERVALUED"
+        else "Near Base Value" if val_code == "FAIRLY VALUED"
+        else "Above Base Value" if val_code == "OVERVALUED"
+        else "Not Available"
+    )
+    val_evidence = [
+        f"Price vs Base IV: {_fmt_px(price, sym)} vs {_fmt_px(iv, sym)}" if (price and iv) else "Price or Base IV unavailable",
+        f"Margin of Safety: {mos:.1f}%" if mos is not None else "MoS: N/A",
+        (
+            f"Bear–Bull Range: {_fmt_px(val_range.get('range_low'), sym)} – {_fmt_px(val_range.get('range_high'), sym)}"
+            if val_range.get("range_low") and val_range.get("range_high")
+            else f"Basis: {dcf.get('iv_method') or 'N/A'}"
+        ),
+    ]
+
+    separate_ratings = {
+        "combined_verdict_note": "Dimensions are evaluated independently and never combined into a buy/sell verdict.",
+        "business_quality": {"label": "Business Quality", "rating": bq_rating, "score": bq_signals, "max_score": 5, "evidence": bq_evidence, "type_tag": "CALCULATED"},
+        "financial_health": {"label": "Financial Health", "rating": fh_rating, "score": fh_signals, "max_score": 4, "evidence": fh_evidence, "type_tag": "CALCULATED"},
+        "economic_moat": {
+            "label": "Economic Moat (Heuristic)",
+            "rating": f"{moat_assessment['tier']} ({moat_assessment['primary_type']})",
+            "score": moat_assessment["score"],
+            "max_score": 10,
+            "is_heuristic": True,
+            "primary_type": moat_assessment["primary_type"],
+            "moat_types": moat_assessment["moat_types"],
+            "evidence": moat_assessment["evidence"],
+            "reason": moat_assessment["reason"],
+            "type_tag": "HEURISTIC",
+        },
+        "valuation": {
+            "label": "Valuation (Price vs. Base Value)",
+            "rating": val_sep_rating,
+            "verdict_code": val_code,
+            "mos_pct": mos,
+            "evidence": val_evidence,
+            "non_advisory_note": "Separate valuation comparison — not a buy/sell recommendation. Educational research only.",
+            "type_tag": "ASSUMPTION",
+        },
+    }
+
     return {
         "market": market,
+        "screen_name": "Buffett-style quality screen",
         "config_file": f"buffet_config/config_{'us' if market == 'US' else 'india'}.json",
         "market_cap_segment": segment,
         "valuation": valuation,
-        "layer1": {"name": "Hard Filters", "status": l1_status, "pass": l1_status == "PASS", "counts": _summ(l1), "checks": l1},
+        "separate_ratings": separate_ratings,
+        "moat_assessment": moat_assessment,
+        "layer1": {
+            "name": "Buffett-style Quality Screen — Hard Filters",
+            "status": l1_status,
+            "pass": l1_status == "PASS",
+            "counts": _summ(l1),
+            "failed_summary": l1_failed_summary,
+            "checks": l1,
+        },
         "layer2": {
-            "name": "Quality Scorecard", "status": l2_status, "pass": l2_status == "PASS", "counts": _summ(l2), "checks": l2,
+            "name": "Quality & Heuristic Moat Scorecard", "status": l2_status, "pass": l2_status == "PASS", "counts": _summ(l2), "checks": l2,
             "moat_type": moat_type["type"], "moat_reason": moat_type["reason"], "sentiment": sent, "technicals": tech,
             "gated_by_layer1": l1_status != "PASS",
         },
         "layer3": {
-            "name": "Entry & Exit", "status": l3_status, "pass": l3_status == "PASS", "counts": _summ(l3), "checks": l3,
+            "name": "Rule-Based Timing & Exit Triggers", "status": l3_status, "pass": l3_status == "PASS", "counts": _summ(l3), "checks": l3,
             "signal": signal, "levels": levels, "gated_by_layer2": stage < 2,
         },
         "pipeline_stage": stage,
-        "pipeline_label": ["Fails Layer 1", "Layer 1 survivor", "Layer 2 survivor", "Layer 3 entry signal"][stage],
+        "pipeline_label": ["Fails Quality Screen (L1)", "Quality Screen survivor (L1)", "Scorecard survivor (L2)", "Timing criteria met (L3)"][stage],
         "data_date": tech.get("as_of") if tech else None,
         "latest_filing_date": badge.get("latest_filing_date"),
         "disclaimer": "Educational research tool. Not investment advice. Do your own research.",

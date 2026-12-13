@@ -42,6 +42,8 @@ def main():
             "US_GDP",
             "NEWS_BRIEF_DAILY",
             "NEWS_BRIEF_WEEKLY",
+            "NEWS_BRIEF_V2_DAILY",
+            "NEWS_BRIEF_V2_WEEKLY",
         }
         macro_rows = [
             m for m in db.query(MacroSeriesCache).all()

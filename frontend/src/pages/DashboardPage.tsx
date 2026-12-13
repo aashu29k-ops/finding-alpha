@@ -196,7 +196,7 @@ export const DashboardPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                    <span>{item.symbol}</span>
+                    <span>{item.symbol} · {(item as any).period || '1D'}{(item as any).as_of_date ? ` (${(item as any).as_of_date})` : ''}</span>
                     <span>{item.change !== null ? (item.change > 0 ? `+${item.change.toFixed(2)}` : item.change.toFixed(2)) : ''}</span>
                   </div>
                 </div>

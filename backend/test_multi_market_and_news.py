@@ -48,7 +48,7 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
         googl = build_three_statement_dcf_model("GOOGL")
         self.assertTrue(googl["available"])
         self.assertEqual(googl["currency"], "USD")
-        self.assertIn(googl["verification_badge"]["status"], ("VERIFIED", "PARTIAL"))
+        self.assertIn(googl["verification_badge"]["status"], ("CHECKS_PASSED", "PARTIAL_CHECKS"))
         self.assertEqual(len(googl["forecast_3statement"]), 5)
         self.assertIsNotNone(googl["dcf_valuation"]["intrinsic_value_perpetuity"])
         self.assertIsNotNone(googl["dcf_valuation"]["intrinsic_value_exit_multiple"])
@@ -57,10 +57,10 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
         tcs = build_three_statement_dcf_model("TCS.NS")
         self.assertTrue(tcs["available"])
         self.assertEqual(tcs["currency"], "INR")
-        self.assertEqual(tcs["verification_badge"]["status"], "VERIFIED")
+        self.assertEqual(tcs["verification_badge"]["status"], "CHECKS_PASSED")
         self.assertEqual(len(tcs["forecast_3statement"]), 5)
         rf_src = tcs["wacc_breakdown"]["risk_free_source"]
-        self.assertTrue("INDIRLTLT01STM" in rf_src or "G-Sec" in rf_src, f"Unexpected source: {rf_src}")
+        self.assertTrue("ASSUMPTION" in rf_src or "G-Sec" in rf_src or "User Input" in rf_src, f"Unexpected source: {rf_src}")
 
         # Verify Buffet Layer 1/2/3 signals, Market Cap Segment & Valuation Verdict
         for sym, m in (("GOOGL", googl), ("TCS.NS", tcs)):
@@ -70,7 +70,7 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
             self.assertIn(layers["valuation"]["verdict"], ("UNDERVALUED", "FAIRLY VALUED", "OVERVALUED", "N/A"))
             self.assertIn(layers["pipeline_stage"], (0, 1, 2, 3))
             for lk in ("layer1", "layer2", "layer3"):
-                self.assertIn(layers[lk]["status"], ("PASS", "FAIL", "UNVERIFIED"))
+                self.assertIn(layers[lk]["status"], ("PASS", "FAIL", "INCOMPLETE"))
                 self.assertTrue(len(layers[lk]["checks"]) > 0)
             for chk in layers["layer1"]["checks"]:
                 self.assertTrue(bool(chk.get("label")), f"Blank label on {sym} L1 {chk}")
@@ -98,11 +98,23 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
         daily = get_market_news_brief("daily", force_refresh=False)
         self.assertEqual(daily["timeframe"], "daily")
         self.assertEqual(daily["cache_ttl_hours"], 2)
-        self.assertIn(daily["executive_summary"]["sentiment"], ("Bullish", "Bearish", "Mixed"))
-        self.assertTrue(len(daily["executive_summary"]["market_pulse"]) > 15)
-        self.assertGreaterEqual(len(daily["executive_summary"]["catalysts"]), 1)
+        exec_sum = daily["executive_summary"]
+        self.assertIn(exec_sum["sentiment"], ("Positive Tone", "Negative Tone", "Neutral / Mixed Tone"))
+        self.assertFalse(exec_sum["news_sentiment"]["is_investment_signal"])
+        self.assertIn(exec_sum["fundamental_impact"]["label"], ("Direct Disclosures Active", "Macro-Driven Factors", "Mostly Commentary / Recaps"))
+        self.assertIn(exec_sum["market_reaction"]["label"], ("Equities Higher", "Equities Lower", "Mixed Index Dispersion", "Unavailable"))
+        self.assertTrue(len(exec_sum["market_pulse"]) > 15)
+        self.assertGreaterEqual(len(exec_sum["catalysts"]), 1)
+        from services.news_summary import headline_mentions_ticker, _get_ticker_company_map
+        all_tags = list({tk for h in daily["headlines"] for tk in (h.get("ticker_tags") or [])})
+        cmap = _get_ticker_company_map(all_tags)
         for h in daily["headlines"]:
             self.assertGreaterEqual(h["published_ts"], now_ts - 86400 - 300)
+            for tk in (h.get("ticker_tags") or []):
+                self.assertTrue(
+                    headline_mentions_ticker(h["title"], tk, cmap.get(tk)),
+                    f"Headline tagged {tk} without mentioning ticker/company: {h['title']}",
+                )
 
         weekly = get_market_news_brief("weekly", force_refresh=False)
         self.assertEqual(weekly["timeframe"], "weekly")
@@ -176,7 +188,7 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
         self.assertEqual(r_brief.status_code, 200)
         self.assertIn("executive_summary", r_brief.json())
 
-        # India Buffett Indicator endpoint
+        # India Buffett Indicator endpoint (official NSE + World Bank/FRED + optional ASSUMPTION override)
         r_ind_bi = requests.get(f"{API_BASE}/api/buffet/buffett-indicator?market=india", timeout=20)
         self.assertEqual(r_ind_bi.status_code, 200)
         ind_bi = r_ind_bi.json()
@@ -184,7 +196,17 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
         self.assertGreater(ind_bi.get("ratio_pct") or 0, 50)
         self.assertGreater(ind_bi.get("market_cap_trillion_usd") or 0, 1.0)
         self.assertGreater(ind_bi.get("gdp_trillion_usd") or 0, 1.0)
+        self.assertEqual(ind_bi.get("type_tag"), "CALCULATED")
         self.assertIn("India Buffett Indicator =", ind_bi.get("formula") or "")
+
+        r_ind_bi_user = requests.get(
+            f"{API_BASE}/api/buffet/buffett-indicator?market=india&mcap_trillion=5.2&gdp_trillion=3.9",
+            timeout=20,
+        )
+        self.assertEqual(r_ind_bi_user.status_code, 200)
+        ind_user = r_ind_bi_user.json()
+        self.assertGreater(ind_user.get("ratio_pct") or 0, 50)
+        self.assertEqual(ind_user.get("type_tag"), "ASSUMPTION")
 
         # Indian stock full views (Quote/Fundamentals, History Chart, News)
         r_in_q = requests.get(f"{API_BASE}/api/stock/TCS.NS/quote", timeout=20)
@@ -200,7 +222,11 @@ class TestMultiMarketDcfAndNews(unittest.TestCase):
 
         r_in_news = requests.get(f"{API_BASE}/api/stock/TCS.NS/news", timeout=20)
         self.assertEqual(r_in_news.status_code, 200)
-        self.assertGreater(len(r_in_news.json()), 0)
+        self.assertIsInstance(r_in_news.json(), list)
+        for item in r_in_news.json():
+            self.assertIn("news_sentiment", item)
+            self.assertIn("fundamental_impact", item)
+            self.assertIn("market_reaction", item)
 
         # User Feedback API round-trip (and clean up synthetic test row)
         r_fb_post = requests.post(

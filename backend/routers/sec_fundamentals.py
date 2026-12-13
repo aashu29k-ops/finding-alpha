@@ -27,9 +27,11 @@ DEFAULT_SEC_SCREEN_UNIVERSE = [
 
 
 @router.get("/macro/buffett-indicator")
-def macro_buffett_indicator():
-    """Return live Macro Buffett Indicator (^W5000 Wilshire 5000 / FRED US GDP)."""
-    return get_macro_buffett_indicator()
+def macro_buffett_indicator(
+    gdp_trillion: Optional[float] = Query(None, gt=0, description="Optional user-supplied US Nominal GDP in $T (ASSUMPTION)"),
+):
+    """Return Macro Buffett Indicator from Yahoo Finance (^W5000) and optional user-supplied US GDP (ASSUMPTION)."""
+    return get_macro_buffett_indicator(gdp_trillion_input=gdp_trillion)
 
 
 @router.get("/screener")

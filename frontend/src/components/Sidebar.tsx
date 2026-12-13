@@ -12,12 +12,8 @@ import {
   MessageSquarePlus,
   Menu,
   X,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
   Share2,
 } from 'lucide-react';
-import { getSavedZoom, stepZoom, resetZoom, ZOOM_EVENT_NAME } from '../utils/zoom';
 import { getPublicShareUrl, triggerNativeShare } from '../utils/share';
 import { ShareModal } from './ShareModal';
 
@@ -38,22 +34,12 @@ const MOBILE_PRIMARY_PATHS = ['/', '/buffet', '/screener', '/watchlist'];
 export const Sidebar: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [zoomPct, setZoomPct] = useState<number>(() => getSavedZoom());
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
     setDrawerOpen(false);
   }, [location.pathname]);
-
-  useEffect(() => {
-    const onZoomChange = (ev: Event) => {
-      const detail = (ev as CustomEvent<number>).detail;
-      if (typeof detail === 'number') setZoomPct(detail);
-    };
-    window.addEventListener(ZOOM_EVENT_NAME, onZoomChange);
-    return () => window.removeEventListener(ZOOM_EVENT_NAME, onZoomChange);
-  }, []);
 
   const primaryItems = NAV_ITEMS.filter((it) => MOBILE_PRIMARY_PATHS.includes(it.path));
   const secondaryItems = NAV_ITEMS.filter((it) => !MOBILE_PRIMARY_PATHS.includes(it.path));
@@ -127,7 +113,7 @@ export const Sidebar: React.FC = () => {
                   More Terminal Tools
                 </div>
                 <div className="text-[10px] text-slate-400 font-mono">
-                  Pinch anywhere or tap +/- below to resize screen
+                  Navigate all equity research modules
                 </div>
               </div>
               <button
@@ -166,46 +152,13 @@ export const Sidebar: React.FC = () => {
               })}
             </div>
 
-            {/* Mobile Display Zoom Controls */}
-            <div className="bg-[#111725] border border-[#222e46] rounded-xl p-3 flex items-center justify-between gap-2">
-              <div className="text-[11px] font-mono text-slate-300">
-                Display Zoom <span className="text-blue-400 font-bold">({zoomPct}%)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setZoomPct(stepZoom(-1))}
-                  disabled={zoomPct <= 75}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a2336] border border-[#2a3854] text-xs text-slate-200 disabled:opacity-35"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" /> Out
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoomPct(stepZoom(1))}
-                  disabled={zoomPct >= 150}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a2336] border border-[#2a3854] text-xs text-slate-200 disabled:opacity-35"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" /> In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoomPct(resetZoom())}
-                  className="p-1.5 rounded-lg bg-[#1a2336] border border-[#2a3854] text-slate-300"
-                  title="Reset 100%"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
             <button
               type="button"
               onClick={async () => {
                 setDrawerOpen(false);
                 const status = await triggerNativeShare({
                   title: 'Finding Alpha — Equity Research Terminal',
-                  text: 'Explore US & India Buffet Screener, 3-Statement DCF Valuation, Options GEX & Market Brief on Finding Alpha:',
+                  text: 'Explore US & India Buffett-style quality screen, 3-Statement DCF Valuation, Options GEX & Market Brief on Finding Alpha:',
                   url: getPublicShareUrl(),
                 });
                 if (status === 'unsupported') {

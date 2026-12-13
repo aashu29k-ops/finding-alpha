@@ -30,6 +30,7 @@ from services.dcf_screener_service import (
 from services.three_statement_dcf import build_three_statement_dcf_model
 from services.ticker_master import ensure_ticker_master_synced, get_universe_stats
 from services.valuation import get_macro_buffett_indicator
+from services.filing_thesis import get_filing_thesis_and_risks
 from services.india_macro import get_india_buffett_indicator
 from services.buffet_config import load_config as _load_config, save_config as _save_config
 
@@ -120,7 +121,7 @@ def buffet_screener_us(
         segment=segment,
         valuation=valuation,
     )
-    res["data_freshness"] = "SEC EDGAR XBRL + Nasdaq + Yahoo Finance"
+    res["data_freshness"] = "Sourced from SEC EDGAR (10-K/10-Q/8-K) & Yahoo Finance"
     res["disclaimer"] = "Educational research tool. Not investment advice. Do your own research."
     return res
 
@@ -160,7 +161,7 @@ def buffet_screener_india(
         segment=segment,
         valuation=valuation,
     )
-    res["data_freshness"] = "Ind-AS (yfinance) + NSE/BSE"
+    res["data_freshness"] = "Sourced from Yahoo Finance (Ind-AS Statements & Market Quotes)"
     res["disclaimer"] = "Educational research tool. Not investment advice. Do your own research."
     return res
 
@@ -171,11 +172,20 @@ def get_full_valuation(
     discount_rate: Optional[float] = Query(None, ge=0.04, le=0.25),
     terminal_growth: Optional[float] = Query(None, ge=0.0, le=0.08),
     exit_multiple: Optional[float] = Query(None, ge=2.0, le=45.0),
+    rf: Optional[float] = Query(None, ge=0.0, le=0.20),
+    beta: Optional[float] = Query(None, ge=0.1, le=4.0),
+    erp: Optional[float] = Query(None, ge=0.01, le=0.15),
+    cost_of_debt: Optional[float] = Query(None, ge=0.0, le=0.25),
+    debt_weight: Optional[float] = Query(None, ge=0.0, le=0.90),
     force_refresh: bool = Query(False),
     market: Optional[str] = Query(None),
 ):
-    """Full Linked 3-Statement DCF + WACC + Accounting Audit Gate + Moat analysis."""
-    if discount_rate is None and terminal_growth is None and exit_multiple is None:
+    """Full Linked 3-Statement DCF + WACC Build + Scenarios + Sensitivity + Provenance."""
+    has_overrides = any(
+        x is not None
+        for x in (discount_rate, terminal_growth, exit_multiple, rf, beta, erp, cost_of_debt, debt_weight)
+    )
+    if not has_overrides:
         model = compute_and_cache_ticker(ticker, force_refresh=force_refresh)
     else:
         model = build_three_statement_dcf_model(
@@ -183,6 +193,11 @@ def get_full_valuation(
             discount_rate_override=discount_rate,
             terminal_growth_override=terminal_growth,
             exit_multiple_override=exit_multiple,
+            rf_override=rf,
+            beta_override=beta,
+            erp_override=erp,
+            cost_of_debt_override=cost_of_debt,
+            debt_weight_override=debt_weight,
             force_refresh=force_refresh,
         )
     if not model or not model.get("available"):
@@ -225,20 +240,44 @@ def batch_sync_status(job_id: str):
     return job
 
 
+@router.get("/thesis/{ticker}")
+def get_ticker_thesis_and_risks(
+    ticker: str,
+    force_refresh: bool = Query(False),
+):
+    """Primary filing thesis drivers, key 10-K risks, and official NSE/BSE/IR document links."""
+    return get_filing_thesis_and_risks(ticker, force_refresh=force_refresh)
+
+
 @router.get("/buffett-indicator")
-def get_buffett_indicator(market: str = Query("us", description="us or india")):
-    """Return US (^W5000 / US GDP) or India (NSE/BSE Total Market Cap / India GDP) Buffett Indicator."""
+def get_buffett_indicator(
+    market: str = Query("us", description="us or india"),
+    gdp_trillion: Optional[float] = Query(None, gt=0.1, le=200.0, description="User-supplied Nominal GDP ($T), labeled ASSUMPTION"),
+    mcap_trillion: Optional[float] = Query(None, gt=0.1, le=200.0, description="User-supplied Total Market Cap ($T) for India, labeled ASSUMPTION"),
+):
+    """Return US (^W5000 / user GDP) or India (user inputs) Buffett Indicator using only Yahoo Finance / user inputs."""
     if market.strip().lower().startswith("in"):
-        return get_india_buffett_indicator()
-    bi = get_macro_buffett_indicator()
+        return get_india_buffett_indicator(
+            mcap_trillion_usd_input=mcap_trillion,
+            gdp_trillion_usd_input=gdp_trillion,
+        )
+    bi = get_macro_buffett_indicator(gdp_trillion_input=gdp_trillion)
     return {
         "market": "US",
         "ratio_pct": bi.get("ratio_pct"),
         "signal": bi.get("regime"),
-        "historical_mean": bi.get("historical_mean_pct", 115.0),
+        "historical_mean": bi.get("historical_mean_pct"),
         "us_gdp_trillion": bi.get("us_gdp_trillions"),
         "wilshire_5000_trillion": bi.get("wilshire_5000_trillions"),
         "gdp_date": bi.get("gdp_date"),
+        "gdp_source": bi.get("gdp_source"),
+        "market_cap_source": bi.get("market_cap_source"),
+        "type_tag": bi.get("type_tag"),
+        "requires_user_input": bi.get("requires_user_input"),
         "formula": "US Buffett Indicator = (Wilshire 5000 Total Market Cap ÷ US Nominal GDP) × 100",
-        "note": "Computed live from Yahoo Finance ^W5000 (Wilshire 5000) / FRED US Nominal GDP.",
+        "note": (
+            f"Wilshire 5000 from Yahoo Finance (^W5000). US Nominal GDP: {bi.get('gdp_source')}."
+            if bi.get("us_gdp_trillions")
+            else "Wilshire 5000 from Yahoo Finance (^W5000). US Nominal GDP is not available from Yahoo Finance or SEC EDGAR — enter user input to calculate."
+        ),
     }

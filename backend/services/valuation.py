@@ -32,9 +32,6 @@ _HTTP_SESSION.headers.update({
     "Accept": "*/*",
 })
 
-FRED_GDP_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP"
-
-
 def _safe_div(a: Optional[float], b: Optional[float]) -> Optional[float]:
     if a is None or b is None or b == 0:
         return None
@@ -464,18 +461,96 @@ def get_sec_stock_analysis(
     return result
 
 
-# ─── Macro Buffett Indicator (^W5000 / FRED US GDP) ───────────────────────────
+# ─── Macro Buffett Indicator (^W5000 / Official FRED or World Bank US GDP) ──────
 
-def get_macro_buffett_indicator() -> Dict[str, Any]:
+FRED_US_GDP_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP&cosd=2024-01-01"
+WB_US_GDP_URL = "https://api.worldbank.org/v2/country/USA/indicator/NY.GDP.MKTP.CD?format=json&per_page=5"
+
+
+def _fetch_official_us_gdp() -> tuple[Optional[float], Optional[str], Optional[str]]:
     """
-    Compute the Macro Buffett Indicator:
-      US Total Market Cap (^W5000 Wilshire 5000 Full Cap Price Index, ~$Billions)
-      divided by US Nominal GDP (FRED series 'GDP', in $Billions).
-    Caches FRED GDP series in SQLite for 24 hours.
+    Retrieve US Nominal GDP ($ Billions) from official government/multilateral sources
+    with MacroSeriesCache (7-day fresh TTL + stale fallback on upstream timeout).
     """
-    # 1. Fetch Wilshire 5000 Full Cap Price Index from Yahoo Finance
+    stale_val: Optional[float] = None
+    stale_date: Optional[str] = None
+    stale_source: Optional[str] = None
+    db = SessionLocal()
+    try:
+        row = db.query(MacroSeriesCache).filter(MacroSeriesCache.series_id == "US_GDP").first()
+        if row and isinstance(row.data_json, dict) and row.data_json.get("value_billions"):
+            stale_val = float(row.data_json["value_billions"])
+            stale_date = row.data_json.get("date")
+            stale_source = row.data_json.get("source") or "FRED (Federal Reserve Bank of St. Louis, Series GDP / BEA)"
+            if row.fetched_at and (datetime.utcnow() - row.fetched_at) < timedelta(days=7):
+                return stale_val, stale_date, stale_source
+    except Exception:
+        pass
+    finally:
+        db.close()
+
+    live_val: Optional[float] = None
+    live_date: Optional[str] = None
+    live_source: Optional[str] = None
+
+    try:
+        r = _HTTP_SESSION.get(FRED_US_GDP_URL, timeout=8)
+        if r.status_code == 200 and r.text:
+            lines = [ln.strip() for ln in r.text.strip().splitlines() if ln.strip() and not ln.strip().endswith(".")]
+            if len(lines) >= 2 and "," in lines[-1]:
+                dt_str, val_str = lines[-1].split(",", 1)
+                v = float(val_str)
+                if v > 1000.0:
+                    live_val = round(v, 3)
+                    live_date = dt_str.strip()
+                    live_source = "FRED (Federal Reserve Bank of St. Louis, Series GDP / BEA)"
+    except Exception:
+        pass
+
+    if live_val is None:
+        try:
+            r = _HTTP_SESSION.get(WB_US_GDP_URL, timeout=8)
+            if r.status_code == 200:
+                payload = r.json()
+                entries = payload[1] if isinstance(payload, list) and len(payload) > 1 and isinstance(payload[1], list) else []
+                for item in entries:
+                    if item.get("value") is not None:
+                        live_val = round(float(item["value"]) / 1e9, 3)
+                        live_date = str(item.get("date") or "")
+                        live_source = "World Bank Official (NY.GDP.MKTP.CD)"
+                        break
+        except Exception:
+            pass
+
+    if live_val is not None:
+        db = SessionLocal()
+        try:
+            payload = {"value_billions": live_val, "date": live_date, "source": live_source}
+            row = db.query(MacroSeriesCache).filter(MacroSeriesCache.series_id == "US_GDP").first()
+            if row:
+                row.data_json = payload
+                row.fetched_at = datetime.utcnow()
+            else:
+                db.add(MacroSeriesCache(series_id="US_GDP", data_json=payload, fetched_at=datetime.utcnow()))
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+        return live_val, live_date, live_source
+
+    if stale_val is not None:
+        return stale_val, stale_date, f"{stale_source} (cached {stale_date})"
+    return None, None, None
+
+
+def get_macro_buffett_indicator(gdp_trillion_input: Optional[float] = None) -> Dict[str, Any]:
+    """
+    Compute the US Macro Buffett Indicator using Yahoo Finance (^W5000) and
+    official FRED / World Bank US Nominal GDP, or an explicit user override (ASSUMPTION).
+    """
     w5000_val: Optional[float] = None
-    w5000_prev: Optional[float] = None
+    w5000_date: Optional[str] = None
     try:
         url = "https://query1.finance.yahoo.com/v8/finance/chart/%5EW5000?interval=1d&range=5d"
         r = _HTTP_SESSION.get(url, timeout=8)
@@ -484,70 +559,33 @@ def get_macro_buffett_indicator() -> Dict[str, Any]:
             if res:
                 meta = res[0].get("meta", {})
                 w5000_val = meta.get("regularMarketPrice")
-                w5000_prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+                ts_list = res[0].get("timestamp") or []
+                if ts_list:
+                    w5000_date = datetime.utcfromtimestamp(int(ts_list[-1])).strftime("%Y-%m-%d")
     except Exception:
         pass
 
-    # 2. Fetch US GDP from FRED (with SQLite 24h cache)
     gdp_val: Optional[float] = None
     gdp_date: Optional[str] = None
-    gdp_source = "FRED (GDP)"
+    gdp_source = "Not Available"
+    type_tag = "CALCULATED"
 
-    db = SessionLocal()
-    try:
-        row = db.query(MacroSeriesCache).filter(MacroSeriesCache.series_id == "US_GDP").first()
-        if row and row.fetched_at and (datetime.utcnow() - row.fetched_at < timedelta(hours=24)):
-            data = row.data_json or {}
-            gdp_val = data.get("value_billions")
-            gdp_date = data.get("date")
-    finally:
-        db.close()
-
-    if gdp_val is None:
-        try:
-            r = requests.get(FRED_GDP_CSV_URL, timeout=10)
-            if r.status_code == 200:
-                lines = [ln.strip() for ln in r.text.strip().splitlines() if ln.strip() and not ln.startswith("observation_date") and not ln.startswith("DATE")]
-                # Parse last valid numeric row
-                for ln in reversed(lines):
-                    parts = ln.split(",")
-                    if len(parts) >= 2 and parts[1] not in ("", "."):
-                        gdp_date = parts[0]
-                        gdp_val = float(parts[1])
-                        break
-
-            if gdp_val is not None:
-                db = SessionLocal()
-                try:
-                    payload = {"value_billions": gdp_val, "date": gdp_date}
-                    existing = db.query(MacroSeriesCache).filter(MacroSeriesCache.series_id == "US_GDP").first()
-                    if existing:
-                        existing.data_json = payload
-                        existing.fetched_at = datetime.utcnow()
-                    else:
-                        db.add(MacroSeriesCache(series_id="US_GDP", data_json=payload, fetched_at=datetime.utcnow()))
-                    db.commit()
-                except Exception:
-                    db.rollback()
-                finally:
-                    db.close()
-        except Exception:
-            pass
-
-    if gdp_val is None:
-        # Check stale cache if network failed
-        db = SessionLocal()
-        try:
-            row = db.query(MacroSeriesCache).filter(MacroSeriesCache.series_id == "US_GDP").first()
-            if row and row.data_json:
-                gdp_val = row.data_json.get("value_billions")
-                gdp_date = row.data_json.get("date")
-                gdp_source = "FRED (Cached)"
-        finally:
-            db.close()
+    if gdp_trillion_input is not None and gdp_trillion_input > 0:
+        gdp_val = float(gdp_trillion_input) * 1000.0
+        gdp_date = "User Input"
+        gdp_source = "User Input (ASSUMPTION)"
+        type_tag = "ASSUMPTION"
+    else:
+        gdp_val, gdp_date, off_src = _fetch_official_us_gdp()
+        if gdp_val is not None and off_src:
+            gdp_source = off_src
+            type_tag = "CALCULATED"
+        else:
+            gdp_source = "Official US GDP unavailable"
+            type_tag = "ASSUMPTION"
 
     ratio_pct = None
-    regime = "UNAVAILABLE"
+    regime = "NOT AVAILABLE"
     if w5000_val and gdp_val and gdp_val > 0:
         ratio_pct = round((w5000_val / gdp_val) * 100.0, 1)
         if ratio_pct >= 145.0:
@@ -568,8 +606,14 @@ def get_macro_buffett_indicator() -> Dict[str, Any]:
         "us_gdp_trillions": round(gdp_val / 1000.0, 2) if gdp_val else None,
         "gdp_date": gdp_date,
         "gdp_source": gdp_source,
-        "market_cap_source": "Yahoo Finance (^W5000)",
-        "historical_mean_pct": 115.0,
-        "data_freshness": "DELAYED + MACRO EOD",
+        "market_cap_source": f"Yahoo Finance (^W5000{f', {w5000_date}' if w5000_date else ''})",
+        "historical_mean_pct": None,
+        "type_tag": type_tag,
+        "requires_user_input": gdp_val is None,
+        "data_freshness": (
+            "DELAYED (^W5000) + USER ASSUMPTION"
+            if type_tag == "ASSUMPTION"
+            else "DELAYED (^W5000) + OFFICIAL GDP"
+        ),
         "last_updated": datetime.utcnow().isoformat(),
     }

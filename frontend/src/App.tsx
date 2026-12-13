@@ -16,11 +16,11 @@ import { FeedbackPage } from './pages/FeedbackPage';
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-[#0a0d14] text-slate-100 flex flex-col font-sans">
+      <div className="min-h-screen bg-[#0a0d14] text-slate-100 flex flex-col font-sans overflow-x-clip max-w-full">
         <Header />
         <div className="flex flex-1 md:overflow-hidden">
           <Sidebar />
-          <main className="flex-1 min-w-0 md:overflow-y-auto pb-24 md:pb-8">
+          <main className="flex-1 min-w-0 overflow-x-clip md:overflow-y-auto pb-24 md:pb-8">
             <Routes>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/screener" element={<ScreenerPage />} />

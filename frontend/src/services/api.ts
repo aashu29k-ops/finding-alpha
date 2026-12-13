@@ -169,6 +169,8 @@ export const api = {
   },
   resyncBuffetTicker: (ticker: string) =>
     fetchJson<any>(`/buffet/resync/${encodeURIComponent(ticker)}`, { method: 'POST' }),
+  getFilingThesis: (ticker: string, forceRefresh = false) =>
+    fetchJson<any>(`/buffet/thesis/${encodeURIComponent(ticker)}${forceRefresh ? '?force_refresh=true' : ''}`),
   startBuffetBatchSync: (params: { market?: string; index?: string; limit?: number; force_refresh?: boolean } = {}) => {
     const query = new URLSearchParams();
     if (params.market) query.set('market', params.market);
@@ -181,8 +183,19 @@ export const api = {
     fetchJson<any>(`/buffet/batch/${encodeURIComponent(jobId)}`),
   getBuffetConfig: (market = 'us') =>
     fetchJson<any>(`/buffet/config?market=${market}`),
-  getBuffettIndicator: (market: 'us' | 'india' = 'us') =>
-    fetchJson<any>(`/buffet/buffett-indicator?market=${market}`),
+  getBuffettIndicator: (
+    market: 'us' | 'india' = 'us',
+    overrides?: { gdp_trillion?: number; mcap_trillion?: number },
+  ) => {
+    const query = new URLSearchParams({ market });
+    if (overrides?.gdp_trillion != null && overrides.gdp_trillion > 0) {
+      query.append('gdp_trillion', String(overrides.gdp_trillion));
+    }
+    if (overrides?.mcap_trillion != null && overrides.mcap_trillion > 0) {
+      query.append('mcap_trillion', String(overrides.mcap_trillion));
+    }
+    return fetchJson<any>(`/buffet/buffett-indicator?${query.toString()}`);
+  },
   getBuffetUniverse: () =>
     fetchJson<any>('/buffet/universe'),
 

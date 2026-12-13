@@ -123,7 +123,7 @@ export const ScreenerPage: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-5 max-w-7xl mx-auto overflow-x-clip">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
@@ -304,9 +304,65 @@ export const ScreenerPage: React.FC = () => {
         </div>
       )}
 
-      {/* Stock Table */}
+      {/* Stock Data (Mobile Stacked Cards + Desktop Table) */}
       <div className="bg-[#111622] border border-[#1f293d] rounded-lg overflow-hidden shadow">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-[#1a2233] font-mono text-xs">
+          {loading ? (
+            <div className="text-center py-12 text-slate-500">Querying live market universe...</div>
+          ) : stocks.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 px-4">No stocks match the given criteria. Try relaxing your filters.</div>
+          ) : (
+            stocks.map((stock) => {
+              const chg = String(stock.change_pct || '0').replace('%', '');
+              const chgNum = parseFloat(chg);
+              const isUp = chgNum > 0;
+              const isDown = chgNum < 0;
+              return (
+                <div
+                  key={stock.ticker}
+                  onClick={() => navigate(`/stock/${stock.ticker}`)}
+                  className="p-3.5 space-y-2.5 hover:bg-[#161f30] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-bold text-sm text-blue-400">
+                        <span>{stock.ticker}</span>
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </div>
+                      <div className="text-[11px] text-slate-300 truncate">{stock.company || '--'}</div>
+                      <div className="text-[10px] text-slate-500 truncate">{stock.sector || '--'}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold text-sm text-slate-100">${stock.price ? Number(stock.price).toFixed(2) : '--'}</div>
+                      <div className={`text-[11px] font-semibold ${isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-slate-400'}`}>
+                        {stock.change_pct ? `${stock.change_pct}%` : '--'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-[10px] pt-2 border-t border-[#161f30]">
+                    <div><span className="text-slate-500 block">MCap</span><span className="text-slate-200">{formatMarketCap(stock.market_cap)}</span></div>
+                    <div><span className="text-slate-500 block">P/E · Fwd</span><span className="text-slate-200">{stock.pe || '--'} / {stock.forward_pe || '--'}</span></div>
+                    <div><span className="text-slate-500 block">ROE · RSI</span><span className="text-slate-200">{stock.roe ? `${stock.roe}%` : '--'} · {stock.rsi_14 || '--'}</span></div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1.5 border-t border-[#161f30] text-[10px]">
+                    <span className="text-slate-400">52W High: <strong className="text-slate-200">{stock.w52_high || '--'}</strong></span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedStockForWl(stock.ticker);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#161f30] text-blue-300 border border-[#243049]"
+                    >
+                      <Plus className="w-3 h-3" /> Watchlist
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
             <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 uppercase text-[10px] tracking-wider sticky top-0">
               <tr>

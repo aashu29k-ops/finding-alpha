@@ -170,7 +170,6 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
 
         {/* Mobile Quick Controls */}
         <div className="flex md:hidden items-center gap-1.5">
-          {ZoomControl}
           <button
             type="button"
             onClick={() => setShareOpen(true)}
@@ -200,12 +199,12 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search US or India stocks (AAPL, RELIANCE.NS, TCS)..."
+              placeholder="Search ticker (AAPL, TCS)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => hits.length > 0 && setOpen(true)}
               onKeyDown={handleKeyDown}
-              className="w-full bg-[#131926] border border-[#243049] rounded-md pl-9 pr-14 py-2 md:py-1.5 text-sm md:text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 font-mono transition-colors"
+              className="w-full bg-[#131926] border border-[#243049] rounded-md pl-9 pr-3 sm:pr-14 py-2 md:py-1.5 text-sm md:text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 font-mono transition-colors"
             />
             <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono bg-[#1c2436] px-1.5 py-0.5 rounded text-slate-400 border border-[#2c3954]">
               {searching ? '...' : 'ENTER'}

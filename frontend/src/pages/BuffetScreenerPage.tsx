@@ -96,13 +96,13 @@ interface BuffetStock {
   layers_available?: boolean;
   pipeline_stage?: number;
   pipeline_label?: string;
-  layer1_status?: 'PASS' | 'FAIL' | 'UNVERIFIED';
+  layer1_status?: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'UNVERIFIED';
   layer1_counts?: LayerCounts;
   layer1_checks?: LayerCheckItem[];
-  layer2_status?: 'PASS' | 'FAIL' | 'UNVERIFIED';
+  layer2_status?: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'UNVERIFIED';
   layer2_counts?: LayerCounts;
   layer2_checks?: LayerCheckItem[];
-  layer3_status?: 'PASS' | 'FAIL' | 'UNVERIFIED';
+  layer3_status?: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'UNVERIFIED';
   layer3_counts?: LayerCounts;
   layer3_checks?: LayerCheckItem[];
   entry_signal?: string;
@@ -118,11 +118,135 @@ interface BuffetStock {
   technical_label?: string | null;
   pct_from_200dma?: number | null;
   technicals_as_of?: string | null;
+  base_period?: string | null;
+  cik_label?: string | null;
+  latest_accession_number?: string | null;
+  eps_ttm?: number | null;
+  eps_basis?: string | null;
+  eps_period?: string | null;
+  eps_type_tag?: string | null;
+  cash_definition?: string | null;
+  shares_basis?: string | null;
+  verdict_withheld?: boolean;
+  beta_high_flag?: boolean;
+  beta_low_flag?: boolean;
+  implied_g_from_exit_pct?: number | null;
+  exit_implied_growth_warning?: string | null;
+  valuation_range?: {
+    bear_iv?: number | null;
+    base_iv?: number | null;
+    bull_iv?: number | null;
+    base_perp_iv?: number | null;
+    base_exit_iv?: number | null;
+    range_low?: number | null;
+    range_high?: number | null;
+    market_price?: number | null;
+    withheld?: boolean;
+  } | null;
+  scenarios?: Record<string, { label?: string; iv_blended?: number | null; upside_vs_price_pct?: number | null; assumptions?: any }> | null;
+  reverse_dcf?: {
+    implied_5y_rev_cagr_pct?: number | null;
+    base_5y_rev_cagr_pct?: number | null;
+    implied_yr5_ebitda_margin_pct?: number | null;
+    base_yr5_ebitda_margin_pct?: number | null;
+  } | null;
+  sensitivity_grid?: {
+    wacc_values_pct?: number[];
+    term_g_values_pct?: number[];
+    rows?: Array<{ wacc_pct: number; cells: Array<{ term_g_pct: number; iv_per_share: number | null; upside_pct: number | null; is_base_cell?: boolean }> }>;
+  } | null;
+  layer1_failed_summary?: {
+    failed_count?: number;
+    na_blocking_count?: number;
+    summary_line?: string;
+    failed_checks?: Array<{ key: string; label: string; display: string; threshold: string }>;
+  } | null;
+  separate_ratings?: {
+    combined_verdict_note?: string;
+    business_quality?: { label: string; rating: string; score: number; max_score: number; evidence: string[]; type_tag: string };
+    financial_health?: { label: string; rating: string; score: number; max_score: number; evidence: string[]; type_tag: string };
+    economic_moat?: { label: string; rating: string; score: number; max_score: number; is_heuristic?: boolean; primary_type?: string; moat_types?: string[]; reason?: string; type_tag: string };
+    valuation?: { label: string; rating: string; verdict_code?: string; mos_pct?: number | null; non_advisory_note?: string; type_tag: string };
+  } | null;
+  moat_assessment?: {
+    is_heuristic?: boolean;
+    primary_type?: string;
+    moat_types?: string[];
+    evidence?: {
+      roic_trend?: string;
+      gross_margin_std_5y_pct?: number | null;
+      rd_intensity_pct?: number | null;
+      reinvestment_rate_pct?: number | null;
+      fcf_conversion_pct?: number | null;
+    };
+  } | null;
+  research_quality_score?: {
+    total_score: number;
+    max_score: number;
+    tier: string;
+    components?: Array<{
+      key: string;
+      label: string;
+      points: number;
+      max_points: number;
+      status: string;
+      metric_value: string;
+      detail: string;
+    }>;
+  } | null;
+  year1_revenue_check?: {
+    status: string;
+    withhold_verdict?: boolean;
+    ytd_reported?: number | null;
+    quarters_reported?: number | null;
+    guided_remaining_q?: number | null;
+    implied_floor?: number | null;
+    year1_forecast?: number | null;
+    yahoo_0y_consensus?: number | null;
+    yahoo_0y_analysts?: number | null;
+    anchor_basis?: string | null;
+    warning?: string | null;
+  } | null;
+  reconciliation_checks?: {
+    all_passed: boolean;
+    withhold_verdict: boolean;
+    passed_count: number;
+    failed_count: number;
+    total_checks: number;
+    summary: string;
+    failed_reasons?: string[];
+    checks?: Array<{
+      key: string;
+      label: string;
+      status: string;
+      expected: string;
+      actual: string;
+      variance?: string | null;
+      detail: string;
+    }>;
+  } | null;
+  verdict_withhold_reasons?: string[];
   valuation_methodology?: {
     summary_narrative: string;
     method_used: string;
     is_financial_override?: boolean;
-    data_sources?: Array<{ input: string; value: string; source: string; tag_or_series: string; as_of: string }>;
+    data_sources?: Array<{
+      input: string;
+      value: string;
+      source: string;
+      tag_or_series: string;
+      as_of: string;
+      reporting_period?: string;
+      filing_date?: string;
+      accession_number?: string;
+      cik?: string;
+      xbrl_tag?: string;
+      currency?: string;
+      units?: string;
+      type_tag?: string;
+      adjustments?: string;
+      analyst_count?: number | null;
+    }>;
     assumptions?: Array<{ parameter: string; value: string; rule_or_source: string; data_source?: string; tag: string }>;
     steps?: Array<{ step: number; title: string; formula: string; calculation: string; result: string; sources?: string; tag: string }>;
   };
@@ -198,24 +322,24 @@ const MoatBar: React.FC<{ score: number | null }> = ({ score }) => {
 
 const VerificationPill: React.FC<{ status?: string }> = ({ status }) => {
   const s = status || 'PENDING_DCF';
-  if (s === 'VERIFIED') {
+  if (s === 'CHECKS_PASSED') {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30">
-        <CheckCircle2 className="w-2.5 h-2.5" /> VERIFIED
+        <CheckCircle2 className="w-2.5 h-2.5" /> CHECKS PASSED
       </span>
     );
   }
-  if (s === 'PARTIAL') {
+  if (s === 'PARTIAL_CHECKS') {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-950/60 text-amber-300 border border-amber-500/30">
-        <AlertCircle className="w-2.5 h-2.5" /> PARTIAL
+        <AlertCircle className="w-2.5 h-2.5" /> PARTIAL CHECKS
       </span>
     );
   }
-  if (s === 'WARNING') {
+  if (s === 'CHECK_WARNING') {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-950/60 text-rose-400 border border-rose-500/30">
-        <XCircle className="w-2.5 h-2.5" /> AUDIT WARN
+        <XCircle className="w-2.5 h-2.5" /> CHECK WARN
       </span>
     );
   }
@@ -242,10 +366,10 @@ const StatusPill: React.FC<{ status?: string; label?: string }> = ({ status, lab
       </span>
     );
   }
-  if (st === 'UNVERIFIED') {
+  if (st === 'INCOMPLETE' || st === 'UNVERIFIED') {
     return (
       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-900/40 text-amber-300 border border-amber-500/30">
-        <AlertCircle className="w-2.5 h-2.5" /> {label || 'UNVERIFIED'}
+        <AlertCircle className="w-2.5 h-2.5" /> {label || 'INCOMPLETE'}
       </span>
     );
   }
@@ -284,10 +408,10 @@ const ValuationBadge: React.FC<{ verdict?: string | null; code?: string | null; 
   if (v === 'UNDERVALUED') {
     return (
       <span
-        title={label || 'Undervalued vs 3-Stmt IV'}
+        title={label || 'Below Base Intrinsic Value'}
         className="inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-950/70 text-emerald-400 border border-emerald-500/40"
       >
-        {code === 'DEEP_UNDERVALUED' ? 'UNDERVALUED · BUY ZONE' : 'UNDERVALUED'}
+        {code === 'DEEP_UNDERVALUED' ? 'BELOW BASE (≥30% MoS)' : 'BELOW BASE VALUE'}
       </span>
     );
   }
@@ -308,6 +432,16 @@ const ValuationBadge: React.FC<{ verdict?: string | null; code?: string | null; 
         className="inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-950/70 text-rose-400 border border-rose-500/40"
       >
         OVERVALUED
+      </span>
+    );
+  }
+  if (v === 'WITHHELD') {
+    return (
+      <span
+        title={label || 'Valuation verdict withheld by Year 1 revenue guardrail'}
+        className="inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-950/80 text-rose-300 border border-rose-500/50"
+      >
+        WITHHELD
       </span>
     );
   }
@@ -452,12 +586,26 @@ const ExpandedDetail: React.FC<{
               disabled={resyncing}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-[11px] font-semibold"
             >
-              <RefreshCw className={`w-3 h-3 ${resyncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3 h-3 ${resyncing ? 'animate-spin' : ''}`} />
               Re-sync &amp; Compute Layers
             </button>
           </div>
         ) : (
-          <CheckListRows checks={l1Checks} />
+          <div className="space-y-2">
+            {stock.layer1_failed_summary && (
+              <div className={`rounded px-2.5 py-1.5 text-[10px] font-mono border ${
+                (stock.layer1_failed_summary.failed_count || 0) > 0
+                  ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
+                  : (stock.layer1_failed_summary.na_blocking_count || 0) > 0
+                  ? 'bg-amber-950/35 border-amber-500/35 text-amber-200'
+                  : 'bg-emerald-950/25 border-emerald-500/30 text-emerald-200'
+              }`}>
+                <strong className="uppercase text-[9px] block">Failed Criteria Summary:</strong>
+                <span>{stock.layer1_failed_summary.summary_line}</span>
+              </div>
+            )}
+            <CheckListRows checks={l1Checks} />
+          </div>
         )}
       </div>
 
@@ -491,15 +639,82 @@ const ExpandedDetail: React.FC<{
             <SegmentBadge segment={stock.market_cap_segment} basis={stock.market_cap_segment_basis} />
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-slate-400">Accounting Audit</span>
+            <span className="text-slate-400">Reconciliation Checks</span>
             <VerificationPill status={stock.verification_status} />
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">Filing / BS / CF</span>
-            <span className="text-slate-200">
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-400">Source / BS / CF</span>
+            <span className="text-slate-200 text-right">
               {stock.filing_source || 'N/A'} · {stock.balance_sheet_check || '--'} · {stock.cash_flow_check || '--'}
             </span>
           </div>
+          {stock.base_period && (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-400 shrink-0">Base / CIK / Accn</span>
+              <span className="text-slate-200 text-right break-all min-w-0">
+                {stock.base_period} · {stock.cik_label || '--'} · {stock.latest_accession_number || '--'}
+              </span>
+            </div>
+          )}
+          {(stock.eps_ttm != null || stock.pe != null) && (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-400">EPS / P/E ({stock.eps_basis || 'GAAP'} · {stock.eps_period || 'TTM'})</span>
+              <span className="text-slate-200 text-right">
+                {fmtPrice(stock.eps_ttm, sym)} · {stock.pe != null ? `${Number(stock.pe).toFixed(1)}x` : 'N/A'}
+              </span>
+            </div>
+          )}
+          {stock.cash_definition && (
+            <div className="text-slate-400 pt-0.5 break-words">
+              Cash Basis: <span className="text-slate-300">{stock.cash_definition}</span>
+            </div>
+          )}
+          {stock.shares_basis && (
+            <div className="text-slate-400 break-words">
+              Shares Basis: <span className="text-slate-300">{stock.shares_basis}</span>
+            </div>
+          )}
+          {stock.moat_assessment && (
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-0.5 text-slate-400">
+              <div className="font-bold text-amber-300">
+                Heuristic Moat: {(stock.moat_assessment.moat_types || [stock.moat_source || 'None']).join(' · ')}
+              </div>
+              {stock.moat_assessment.evidence && (
+                <div>
+                  ROIC: {stock.moat_assessment.evidence.roic_trend || 'N/A'} · GM Std: {stock.moat_assessment.evidence.gross_margin_std_5y_pct != null ? `${stock.moat_assessment.evidence.gross_margin_std_5y_pct}%` : 'N/A'} · R&amp;D: {stock.moat_assessment.evidence.rd_intensity_pct != null ? `${stock.moat_assessment.evidence.rd_intensity_pct}%` : 'N/A'} · FCF Conv: {stock.moat_assessment.evidence.fcf_conversion_pct != null ? `${stock.moat_assessment.evidence.fcf_conversion_pct}%` : 'N/A'}
+                </div>
+              )}
+            </div>
+          )}
+          {stock.separate_ratings && (
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1">
+              <div className="font-bold text-slate-300 uppercase">Separate Ratings (Not Buy/Sell)</div>
+              <div className="grid grid-cols-2 gap-1 text-slate-400">
+                <div>Quality: <strong className="text-slate-200">{stock.separate_ratings.business_quality?.rating}</strong></div>
+                <div>Health: <strong className="text-slate-200">{stock.separate_ratings.financial_health?.rating}</strong></div>
+                <div>Moat (Heur.): <strong className="text-amber-300">{stock.separate_ratings.economic_moat?.rating}</strong></div>
+                <div>Valuation: <strong className="text-emerald-300">{stock.separate_ratings.valuation?.rating}</strong></div>
+              </div>
+            </div>
+          )}
+          {stock.research_quality_score && (
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sky-300 uppercase">Research Quality Score</span>
+                <span className="font-bold text-slate-100">
+                  {stock.research_quality_score.total_score}/{stock.research_quality_score.max_score} ({stock.research_quality_score.tier})
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-400">
+                {(stock.research_quality_score.components || []).map((c) => (
+                  <div key={c.key} className="flex justify-between gap-1" title={c.detail}>
+                    <span className="truncate">{c.label.split(' (')[0]}:</span>
+                    <strong className="text-slate-200 shrink-0">{c.points}/{c.max_points}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {stock.moat_source_reason && (
             <div className="text-slate-400 pt-1">Moat Note: {stock.moat_source_reason}</div>
           )}
@@ -524,16 +739,69 @@ const ExpandedDetail: React.FC<{
           </div>
 
           {includeDcf ? (
-            <div className="flex items-center justify-between gap-2 bg-[#0c101a] border border-[#1f293d] rounded px-2.5 py-2 font-mono">
-              <div>
-                <div className="text-[9px] text-slate-500 uppercase">Valuation Verdict</div>
-                <div className="text-[11px] text-slate-200 mt-0.5">{stock.valuation_label || 'N/A'}</div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 bg-[#0c101a] border border-[#1f293d] rounded px-2.5 py-2 font-mono">
+                <div>
+                  <div className="text-[9px] text-slate-500 uppercase">Valuation Verdict · Educational research, not investment advice</div>
+                  <div className="text-[11px] text-slate-200 mt-0.5">{stock.valuation_label || 'N/A'}</div>
+                </div>
+                <ValuationBadge
+                  verdict={stock.valuation_verdict}
+                  code={stock.valuation_code}
+                  label={stock.valuation_label}
+                />
               </div>
-              <ValuationBadge
-                verdict={stock.valuation_verdict}
-                code={stock.valuation_code}
-                label={stock.valuation_label}
-              />
+              {stock.verdict_withheld && (
+                <div className="bg-rose-950/40 border border-rose-500/40 rounded px-2.5 py-2 font-mono text-[10px] text-rose-200 space-y-0.5">
+                  <div className="font-bold text-rose-300">
+                    AUTOMATIC RECONCILIATION / GUARDRAIL FAILED — VERDICT WITHHELD
+                  </div>
+                  {(stock.verdict_withhold_reasons || []).length > 0 ? (
+                    (stock.verdict_withhold_reasons || []).map((r, idx) => (
+                      <div key={idx}>• {r}</div>
+                    ))
+                  ) : (
+                    <div>{stock.year1_revenue_check?.warning || 'Automatic verification check or Year 1 revenue guardrail failed.'}</div>
+                  )}
+                  <div className="text-[9px] text-rose-300/80 pt-0.5">
+                    Educational research tool, not investment advice.
+                  </div>
+                </div>
+              )}
+              {stock.reconciliation_checks && (
+                <div className="bg-[#0c101a] border border-[#1f293d] rounded px-2.5 py-1.5 font-mono text-[9px] space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 uppercase font-bold">Phase 7 Identity &amp; Period Checks</span>
+                    <span className={stock.reconciliation_checks.all_passed ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      {stock.reconciliation_checks.passed_count}/{stock.reconciliation_checks.total_checks} PASS
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {(stock.reconciliation_checks.checks || []).map((c) => (
+                      <span
+                        key={c.key}
+                        title={c.detail}
+                        className={`px-1.5 py-0.2 rounded border ${
+                          c.status === 'PASS'
+                            ? 'bg-emerald-950/40 text-emerald-300 border-emerald-500/30'
+                            : c.status === 'FAIL'
+                            ? 'bg-rose-950/40 text-rose-300 border-rose-500/30'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}
+                      >
+                        {c.label.split(' ')[0]}:{c.status}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {stock.year1_revenue_check && stock.year1_revenue_check.status === 'PASS' && !stock.verdict_withheld && (
+                <div className="bg-emerald-950/25 border border-emerald-500/25 rounded px-2.5 py-1.5 font-mono text-[9px] text-emerald-300">
+                  Year 1 Anchor PASS ({stock.year1_revenue_check.anchor_basis || 'YTD + Guidance / Consensus'}):
+                  {' '}Yr1 {formatMarketCap(stock.year1_revenue_check.year1_forecast, stock.currency, inrUnit)}
+                  {' '}≥ Floor {formatMarketCap(stock.year1_revenue_check.implied_floor, stock.currency, inrUnit)}
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-[#0c101a] border border-[#243049] rounded px-2.5 py-2 font-mono text-[10px] text-amber-300">
@@ -564,11 +832,104 @@ const ExpandedDetail: React.FC<{
                 </span>
               </div>
               <div className="flex justify-between pt-1 border-t border-[#161f30]">
-                <span className="text-slate-400">Perp / Exit / Blended IV</span>
+                <span className="text-slate-400">Bear / Base / Bull Range</span>
                 <span className="text-amber-300 font-semibold">
+                  {stock.valuation_range?.range_low != null && stock.valuation_range?.range_high != null
+                    ? `${fmtPrice(stock.valuation_range.range_low, sym)} – ${fmtPrice(stock.valuation_range.range_high, sym)}`
+                    : fmtPrice(stock.intrinsic_value, sym)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Perp / Exit / Blended IV</span>
+                <span className="text-slate-200">
                   {fmtPrice(stock.intrinsic_value_perpetuity, sym)} / {fmtPrice(stock.intrinsic_value_exit_multiple, sym)} / {fmtPrice(stock.intrinsic_value, sym)}
                 </span>
               </div>
+              {stock.implied_g_from_exit_pct != null && (
+                <div className={`text-[10px] ${stock.exit_implied_growth_warning ? 'text-amber-300' : 'text-slate-400'}`}>
+                  Exit-Implied g: {stock.implied_g_from_exit_pct}%
+                  {stock.exit_implied_growth_warning ? ' (Exceeds nominal GDP benchmark)' : ''}
+                </div>
+              )}
+              {stock.beta_high_flag && (
+                <div className="text-[10px] text-amber-300">
+                  WACC Flag: Beta {stock.beta} &gt; 1.50 (higher Cost of Equity sensitivity)
+                </div>
+              )}
+              {stock.beta_low_flag && (
+                <div className="text-[10px] text-cyan-300">
+                  Low Beta Info: Beta {stock.beta} &lt; 0.50 (low Cost of Equity raises Perpetuity IV sensitivity)
+                </div>
+              )}
+              {stock.reverse_dcf && (
+                <div className="text-[10px] text-purple-300/90">
+                  Reverse DCF: Market implies {stock.reverse_dcf.implied_5y_rev_cagr_pct != null ? `${stock.reverse_dcf.implied_5y_rev_cagr_pct}% 5Y CAGR` : 'out-of-bounds CAGR'}
+                  {' · '}
+                  {stock.reverse_dcf.implied_yr5_ebitda_margin_pct != null ? `${stock.reverse_dcf.implied_yr5_ebitda_margin_pct}% Yr5 EBITDA%` : '--'}
+                </div>
+              )}
+              {stock.sensitivity_grid?.rows && (
+                <div className="pt-1.5 border-t border-[#161f30]">
+                  <div className="text-[9px] text-slate-400 uppercase mb-1">Sensitivity (WACC 8–14% × Term g 2–3%)</div>
+                  <div className="md:hidden space-y-1.5">
+                    {(stock.sensitivity_grid.rows || []).filter((r) => [8, 10, 12, 14].includes(r.wacc_pct)).map((row) => (
+                      <div key={row.wacc_pct} className="bg-[#0c101a] border border-[#1a2233] rounded p-1.5 space-y-1">
+                        <div className="text-[9px] font-bold text-slate-300">WACC {row.wacc_pct}%</div>
+                        <div className="grid grid-cols-5 gap-1 text-center text-[8px]">
+                          {row.cells.map((c) => (
+                            <div
+                              key={c.term_g_pct}
+                              className={`rounded py-0.5 ${
+                                c.is_base_cell
+                                  ? 'bg-blue-600/30 text-white font-bold'
+                                  : (c.upside_pct ?? -1) >= 0
+                                  ? 'bg-emerald-950/35 text-emerald-300'
+                                  : 'bg-rose-950/35 text-rose-300'
+                              }`}
+                            >
+                              <div className="text-slate-400">{c.term_g_pct}%</div>
+                              <div>{c.iv_per_share != null ? `${sym}${Math.round(c.iv_per_share)}` : '--'}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-center text-[9px]">
+                      <thead className="text-slate-500">
+                        <tr>
+                          <th className="text-left pr-1">W\g</th>
+                          {(stock.sensitivity_grid.term_g_values_pct || []).map((g) => (
+                            <th key={g} className="px-1">{g}%</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(stock.sensitivity_grid.rows || []).filter((r) => [8, 10, 12, 14].includes(r.wacc_pct)).map((row) => (
+                          <tr key={row.wacc_pct} className="border-t border-[#161f30]">
+                            <td className="text-left text-slate-400 pr-1">{row.wacc_pct}%</td>
+                            {row.cells.map((c) => (
+                              <td
+                                key={c.term_g_pct}
+                                className={`px-1 py-0.5 ${
+                                  c.is_base_cell
+                                    ? 'bg-blue-600/30 text-white font-bold'
+                                    : (c.upside_pct ?? -1) >= 0
+                                    ? 'text-emerald-300'
+                                    : 'text-rose-300'
+                                }`}
+                              >
+                                {c.iv_per_share != null ? `${sym}${Math.round(c.iv_per_share)}` : '--'}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-400">Graham / EPV / Owner Earn</span>
                 <span className="text-slate-300">
@@ -594,7 +955,7 @@ const ExpandedDetail: React.FC<{
             onClick={() => onOpenStock(stock.symbol)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#2a3854] text-slate-200 text-[11px] font-mono font-semibold transition-colors"
           >
-            Audit Table <ExternalLink className="w-3 h-3" />
+            Source Table <ExternalLink className="w-3 h-3" />
           </button>
         </div>
       </div>
@@ -674,19 +1035,41 @@ const ExpandedDetail: React.FC<{
 
                 <div className="bg-[#0c101a] border border-[#1f293d] rounded overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#090d16] border-b border-[#1f293d] text-[10px] font-bold text-emerald-400 uppercase">
-                    Data Sources &amp; XBRL / Ind-AS Tags
+                    Data Sources &amp; Provenance (SEC EDGAR / Yahoo Finance)
                   </div>
                   <div className="divide-y divide-[#161f30] text-[10px]">
                     {(vm.data_sources || []).map((ds, idx) => (
                       <div key={idx} className="px-2.5 py-1.5 flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-slate-200 font-semibold">{ds.input}</div>
-                          <div className="text-[9px] text-slate-400">{ds.source}</div>
-                          <div className="text-[9px] text-cyan-300/90">{ds.tag_or_series}</div>
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-slate-200 font-semibold">{ds.input}</span>
+                            {ds.type_tag && (
+                              <span className="px-1 py-0.2 rounded text-[8px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                                {ds.type_tag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9px] text-slate-400">
+                            {ds.source} · {ds.reporting_period || ds.as_of || '--'}
+                          </div>
+                          <div className="text-[9px] text-cyan-300/90">
+                            {ds.xbrl_tag || ds.tag_or_series}
+                            {ds.accession_number && ds.accession_number !== 'Not Applicable' && ds.accession_number !== 'Not Available'
+                              ? ` · Accn ${ds.accession_number}`
+                              : ''}
+                            {ds.filing_date && ds.filing_date !== 'Not Applicable' && ds.filing_date !== 'Not Available'
+                              ? ` · Filed ${ds.filing_date}`
+                              : ''}
+                          </div>
+                          {ds.adjustments && ds.adjustments !== 'None' && (
+                            <div className="text-[9px] text-amber-300/80">Adj: {ds.adjustments}</div>
+                          )}
                         </div>
                         <div className="text-right shrink-0">
                           <div className="text-emerald-300 font-semibold">{ds.value}</div>
-                          <div className="text-[9px] text-slate-500">{ds.as_of}</div>
+                          <div className="text-[9px] text-slate-500">
+                            {ds.currency || stock.currency} · {ds.units || '--'}
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -711,8 +1094,11 @@ const INDIA_SEGMENTS = ['ALL', 'Large Cap', 'Mid Cap', 'Small Cap', 'Micro Cap']
 export const BuffetScreenerPage: React.FC = () => {
   const navigate = useNavigate();
 
+  const isDesktopInit = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
+
   // Only 2 tabs: US (Whole US Market) & India (NSE + BSE)
   const [activeTab, setActiveTab] = useState<'us' | 'india'>('us');
+  const [showMethodologyNote, setShowMethodologyNote] = useState<boolean>(isDesktopInit);
   const [indexFilter, setIndexFilter] = useState<string>('ALL');
   const [segmentFilter, setSegmentFilter] = useState<string>('ALL');
   const [valuationFilter, setValuationFilter] = useState<string>('ALL');
@@ -732,6 +1118,9 @@ export const BuffetScreenerPage: React.FC = () => {
   const [data, setData] = useState<ScreenerResponse | null>(null);
   const [universeStats, setUniverseStats] = useState<any>(null);
   const [buffettIndicator, setBuffettIndicator] = useState<any>(null);
+  const [showMacroOverride, setShowMacroOverride] = useState<boolean>(false);
+  const [overrideMcap, setOverrideMcap] = useState<string>('');
+  const [overrideGdp, setOverrideGdp] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [expandedTicker, setExpandedTicker] = useState<string | null>(null);
   const [resyncingTicker, setResyncingTicker] = useState<string | null>(null);
@@ -758,6 +1147,30 @@ export const BuffetScreenerPage: React.FC = () => {
     setSectorFilter('');
     setPage(1);
     setExpandedTicker(null);
+    setShowMacroOverride(false);
+    setOverrideMcap('');
+    setOverrideGdp('');
+  };
+
+  const handleApplyMacroOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const gdpNum = overrideGdp.trim() ? Number(overrideGdp) : undefined;
+    const mcapNum = activeTab === 'india' && overrideMcap.trim() ? Number(overrideMcap) : undefined;
+    const bi = await api
+      .getBuffettIndicator(activeTab, {
+        gdp_trillion: gdpNum && gdpNum > 0 ? gdpNum : undefined,
+        mcap_trillion: mcapNum && mcapNum > 0 ? mcapNum : undefined,
+      })
+      .catch(() => null);
+    if (bi) setBuffettIndicator(bi);
+  };
+
+  const handleResetMacroOverride = async () => {
+    setOverrideMcap('');
+    setOverrideGdp('');
+    setShowMacroOverride(false);
+    const bi = await api.getBuffettIndicator(activeTab).catch(() => null);
+    if (bi) setBuffettIndicator(bi);
   };
 
   const fetchUniverseAndMacro = useCallback(async () => {
@@ -872,7 +1285,7 @@ export const BuffetScreenerPage: React.FC = () => {
       'MarketCapSegment', 'WACC%', 'BlendedIV', 'PerpetuityIV', 'ExitMultIV', 'MoS%',
       'PriceVsIV%', 'ValuationVerdict', 'ROE5Y%', 'ROIC5Y%', 'DE', 'MoatScore',
       'Layer1', 'Layer2', 'Layer3', 'PipelineStage', 'EntrySignal',
-      'BuffetPass', 'AuditStatus', 'FilingSource',
+      'BuffetPass', 'ReconciliationStatus', 'FilingSource',
     ];
     const rows = data.stocks.map((s) => [
       s.symbol,
@@ -922,51 +1335,66 @@ export const BuffetScreenerPage: React.FC = () => {
   const stageCounts = data?.stage_counts || { layer1: 0, layer2: 0, layer3: 0 };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-5 max-w-[1600px] mx-auto overflow-x-clip">
       {/* Header & Market Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#1f293d] pb-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-100 flex items-center gap-2 font-mono">
-            <Shield className="w-6 h-6 text-amber-400" />
-            BUFFET SCREENER &amp; 3-STATEMENT DCF ENGINE
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-100 flex items-center gap-2 font-mono">
+            <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0" />
+            <span>BUFFETT-STYLE QUALITY SCREEN &amp; 3-STATEMENT DCF ENGINE</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            Complete US SEC ({usTotal.toLocaleString()} stocks: Nasdaq, S&amp;P 500, Dow, Russell 2000) &amp; India NSE/BSE ({inTotal.toLocaleString()} stocks) · Layer 1 / 2 / 3 Signals
+          <p className="text-xs text-slate-400 mt-1.5 font-mono">
+            Complete US SEC ({usTotal.toLocaleString()} stocks) &amp; India NSE/BSE ({inTotal.toLocaleString()} stocks) · Independent Quality, Health, Heuristic Moat &amp; Valuation Assessments
           </p>
+          <div className="mt-1.5">
+            <button
+              type="button"
+              onClick={() => setShowMethodologyNote((v) => !v)}
+              className="md:hidden inline-flex items-center gap-1 text-[10px] font-mono text-blue-300 hover:underline"
+            >
+              {showMethodologyNote ? 'Hide Methodology & Criteria' : 'View Methodology & Criteria'}
+              {showMethodologyNote ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+            {showMethodologyNote && (
+              <p className="text-[10px] text-slate-500 mt-1 font-mono leading-relaxed">
+                Methodology note: &ldquo;Buffett Indicator&rdquo; below is Total Market Cap ÷ GDP (macro gauge). Company rows use a Buffett-style quality screen (5Y ROE/ROIC &gt;15%, D/E ≤0.5, Int. Cov &gt;4x, 5Y Growth &gt;10%, MoS ≥30% reference); separate dimensions are never combined into buy/sell advice.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Strictly ONLY US Tab and India Tab */}
-        <div className="flex items-center gap-2 bg-[#111622] p-1 rounded-lg border border-[#1f293d] self-start lg:self-auto">
+        <div className="grid grid-cols-2 sm:inline-flex items-center gap-2 bg-[#111622] p-1 rounded-lg border border-[#1f293d] w-full lg:w-auto">
           <button
             type="button"
             onClick={() => handleSwitchTab('us')}
-            className={`px-3.5 py-2 rounded-md text-xs font-mono font-bold transition-colors flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-md text-xs font-mono font-bold transition-colors flex items-center justify-center gap-1.5 ${
               activeTab === 'us'
                 ? 'bg-blue-600 text-white shadow'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-[#161f30]'
             }`}
           >
-            <Globe className="w-3.5 h-3.5" />
-            US Whole Market ({usTotal.toLocaleString()} · USD)
+            <Globe className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">US ({usTotal.toLocaleString()})</span>
           </button>
           <button
             type="button"
             onClick={() => handleSwitchTab('india')}
-            className={`px-3.5 py-2 rounded-md text-xs font-mono font-bold transition-colors flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-md text-xs font-mono font-bold transition-colors flex items-center justify-center gap-1.5 ${
               activeTab === 'india'
                 ? 'bg-orange-600 text-white shadow'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-[#161f30]'
             }`}
           >
             <span>🇮🇳</span>
-            India NSE &amp; BSE ({inTotal.toLocaleString()} · INR)
+            <span className="truncate">India ({inTotal.toLocaleString()})</span>
           </button>
         </div>
       </div>
 
       {/* Macro Buffett Indicator & Coverage Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono">
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-mono">
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
           <div className="text-[10px] text-slate-400 uppercase">Universe Match ({indexFilter})</div>
           <div className="text-xl font-bold text-slate-100 mt-1">
             {(data?.total_universe_matching ?? 0).toLocaleString()}
@@ -978,8 +1406,8 @@ export const BuffetScreenerPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3.5">
-          <div className="text-[10px] text-slate-400 uppercase">3-Stmt DCF Audited</div>
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
+          <div className="text-[10px] text-slate-400 uppercase">3-Stmt DCF Computed</div>
           <div className="text-xl font-bold text-blue-400 mt-1">
             {(data?.total_evaluated_in_market ?? 0).toLocaleString()}
           </div>
@@ -988,7 +1416,7 @@ export const BuffetScreenerPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3.5">
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
           <div className="text-[10px] text-slate-400 uppercase">Buffet Layer 1 / 2 / 3 Funnel</div>
           <div className="text-lg font-bold text-emerald-400 mt-1 flex items-center gap-2">
             <span>L1: {stageCounts.layer1}</span>
@@ -1002,9 +1430,23 @@ export const BuffetScreenerPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3.5">
-          <div className="text-[10px] text-slate-400 uppercase">
-            {activeTab === 'india' ? 'India Buffett Indicator (NSE/BSE ÷ GDP)' : 'Macro Buffett Indicator (US)'}
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[10px] text-slate-400 uppercase flex items-center gap-1.5 flex-wrap">
+              <span>{activeTab === 'india' ? 'India Buffett Indicator (NSE/BSE ÷ GDP)' : 'Macro Buffett Indicator (US)'}</span>
+              {buffettIndicator?.type_tag && (
+                <span className="px-1 py-0.2 rounded text-[8px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                  {buffettIndicator.type_tag}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMacroOverride((v) => !v)}
+              className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#161f30] hover:bg-[#1e2a42] text-slate-300 border border-[#243049]"
+            >
+              {showMacroOverride ? 'Close' : 'Override'}
+            </button>
           </div>
           <div className={`text-xl font-bold mt-1 ${
             activeTab === 'india'
@@ -1017,15 +1459,59 @@ export const BuffetScreenerPage: React.FC = () => {
               ? 'text-rose-400'
               : 'text-amber-300'
           }`}>
-            {buffettIndicator?.ratio_pct != null ? `${Number(buffettIndicator.ratio_pct).toFixed(1)}%` : '--'}
+            {buffettIndicator?.ratio_pct != null ? `${Number(buffettIndicator.ratio_pct).toFixed(1)}%` : 'Not Available'}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={buffettIndicator?.note || ''}>
+          <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={buffettIndicator?.note || buffettIndicator?.gdp_source || ''}>
             {activeTab === 'india'
               ? buffettIndicator?.market_cap_trillion_usd
-                ? `${buffettIndicator.signal} · ₹${buffettIndicator.market_cap_lakh_cr} L Cr ($${buffettIndicator.market_cap_trillion_usd}T) ÷ $${buffettIndicator.gdp_trillion_usd}T GDP`
-                : (buffettIndicator?.signal || 'NSE Total MCap ÷ India Nominal GDP')
-              : (buffettIndicator?.signal || '^W5000 / FRED GDP')}
+                ? `${buffettIndicator.signal} · ₹${buffettIndicator.market_cap_lakh_cr} L Cr ($${buffettIndicator.market_cap_trillion_usd}T) ÷ $${buffettIndicator.gdp_trillion_usd}T GDP (${buffettIndicator.gdp_date || '--'})`
+                : (buffettIndicator?.signal || 'Official NSE / World Bank macro unavailable')
+              : buffettIndicator?.wilshire_5000_trillions
+              ? `${buffettIndicator.regime || 'CALCULATED'} · ^W5000 $${buffettIndicator.wilshire_5000_trillions}T ÷ $${buffettIndicator.us_gdp_trillions}T GDP (${buffettIndicator.gdp_date || '--'}) · ${buffettIndicator.gdp_source || ''}`
+              : (buffettIndicator?.regime || 'Not Available')}
           </div>
+          {showMacroOverride && (
+            <form onSubmit={handleApplyMacroOverride} className="mt-2 pt-2 border-t border-[#1a2233] space-y-1.5 font-mono">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {activeTab === 'india' && (
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="MCap $T"
+                    value={overrideMcap}
+                    onChange={(e) => setOverrideMcap(e.target.value)}
+                    className="w-24 px-2 py-1 rounded bg-[#0c101a] border border-[#243049] text-[10px] text-slate-200"
+                  />
+                )}
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="GDP $T"
+                  value={overrideGdp}
+                  onChange={(e) => setOverrideGdp(e.target.value)}
+                  className="w-24 px-2 py-1 rounded bg-[#0c101a] border border-[#243049] text-[10px] text-slate-200"
+                />
+                <button
+                  type="submit"
+                  className="px-2 py-1 rounded bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-[10px] text-blue-300 font-semibold"
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetMacroOverride}
+                  className="px-2 py-1 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#243049] text-[10px] text-slate-400"
+                >
+                  Reset Official
+                </button>
+              </div>
+              <div className="text-[9px] text-slate-500">
+                Custom inputs are labeled ASSUMPTION. Leave blank &amp; click Reset Official for NSE/World Bank/FRED/Yahoo data.
+              </div>
+            </form>
+          )}
         </div>
       </div>
 
@@ -1046,7 +1532,7 @@ export const BuffetScreenerPage: React.FC = () => {
               {' · '}Denominator: <strong className="text-sky-300">${buffettIndicator?.gdp_trillion_usd ?? '--'}T</strong> ({buffettIndicator?.gdp_date ?? '--'})
             </div>
             <div className="text-[10px] text-slate-500">
-              Sources: {buffettIndicator?.source_mcap || 'NSE India Official Market Cap'} &amp; {buffettIndicator?.source_gdp || 'FRED / World Bank'}
+              Sources: {buffettIndicator?.source_mcap || 'Not Available'} &amp; {buffettIndicator?.source_gdp || 'Not Available'}
             </div>
           </div>
         </div>
@@ -1119,14 +1605,14 @@ export const BuffetScreenerPage: React.FC = () => {
         </div>
 
         {/* Search + Filter Controls Row */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#1a2234]">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#1a2234]">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={activeTab === 'us' ? 'Ticker, company, CIK...' : 'NSE/BSE symbol, company, ISIN...'}
+              placeholder="Ticker or company..."
               className="w-full bg-[#0d1220] border border-[#243049] rounded pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -1247,7 +1733,7 @@ export const BuffetScreenerPage: React.FC = () => {
               }}
               className="rounded border-slate-600 bg-[#0d1220] text-blue-500"
             />
-            Audited Only
+            DCF Computed Only
           </label>
 
           <label className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 cursor-pointer select-none">
@@ -1294,9 +1780,157 @@ export const BuffetScreenerPage: React.FC = () => {
         </div>
       )}
 
-      {/* Main Screener Data Table */}
+      {/* Main Screener Data (Mobile Stacked Cards + Desktop Table) */}
       <div className="bg-[#111622] border border-[#1f293d] rounded-lg overflow-hidden shadow">
-        <div className="overflow-x-auto">
+        {/* Mobile Stacked Cards */}
+        <div className="md:hidden divide-y divide-[#1f293d] font-mono text-xs">
+          {loading ? (
+            <div className="text-center py-12 px-4 text-slate-400">
+              <RefreshCw className="w-6 h-6 animate-spin text-blue-400 mx-auto mb-2" />
+              Loading {activeTab === 'us' ? 'US Whole Market' : 'India NSE/BSE'} universe...
+            </div>
+          ) : stocks.length === 0 ? (
+            <div className="text-center py-10 px-4 text-slate-400 space-y-2">
+              <div>No matching equities under current filters.</div>
+              {(evaluatedOnly || passesOnly || minLayer > 0 || valuationFilter !== 'ALL' || segmentFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvaluatedOnly(false);
+                    setPassesOnly(false);
+                    setMinLayer(0);
+                    setValuationFilter('ALL');
+                    setSegmentFilter('ALL');
+                  }}
+                  className="px-3 py-1.5 rounded bg-blue-600/20 text-blue-300 border border-blue-500/40 text-xs"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            stocks.map((s) => {
+              const isExpanded = expandedTicker === s.symbol;
+              const mos = s.margin_of_safety_pct;
+              const computed = Boolean(s.dcf_computed);
+              return (
+                <div key={s.symbol} className={`${s.buffet_pass ? 'bg-emerald-950/15' : ''}`}>
+                  <div className="p-3.5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/stock/${encodeURIComponent(s.symbol)}`)}
+                            className="font-bold text-sm text-blue-400 hover:underline inline-flex items-center gap-1"
+                          >
+                            {s.symbol}
+                            <ExternalLink className="w-3 h-3 opacity-70" />
+                          </button>
+                          <SegmentBadge segment={s.market_cap_segment} basis={s.market_cap_segment_basis} />
+                        </div>
+                        <div className="text-[11px] text-slate-200 truncate mt-0.5">{s.company_name || s.company || '--'}</div>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          <span className="text-[9px] text-slate-500">{s.exchange || s.market}</span>
+                          {s.sector && <span className="text-[9px] text-slate-500">· {s.sector}</span>}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-bold text-slate-100">{fmtPrice(s.price, curSym)}</div>
+                        <div className="text-[10px] text-slate-400">{formatMarketCap(s.market_cap, activeCurrency, inrUnit)}</div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[11px] pt-2 border-t border-[#1a2233]">
+                      {includeDcf && (
+                        <>
+                          <div>
+                            <div className="text-[9px] text-slate-500 uppercase">3-Stmt Base IV</div>
+                            <div className="text-amber-300 font-semibold">{fmtPrice(s.intrinsic_value, curSym)}</div>
+                            <div className="mt-0.5">
+                              <ValuationBadge verdict={s.valuation_verdict} code={s.valuation_code} label={s.valuation_label} />
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[9px] text-slate-500 uppercase">MoS % · WACC</div>
+                            <div className={`font-bold ${mos == null ? 'text-slate-500' : mos >= 30 ? 'text-emerald-400' : mos >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
+                              {fmtPct(mos)}
+                            </div>
+                            <div className="text-[10px] text-sky-300">WACC {fmtPct(s.wacc_pct)}</div>
+                          </div>
+                        </>
+                      )}
+                      <div>
+                        <div className="text-[9px] text-slate-500 uppercase">ROE / 5Y ROIC · D/E</div>
+                        <div className="text-slate-200">{computed ? `${fmtPct(s.roe)} / ${fmtPct(s.roce_5y_avg)}` : 'N/A'}</div>
+                        <div className={`text-[10px] ${s.de_ratio == null ? 'text-slate-500' : s.de_ratio <= 0.3 ? 'text-emerald-400' : 'text-slate-400'}`}>
+                          D/E: {fmtNum(s.de_ratio, 2)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] text-slate-500 uppercase mb-0.5">Moat &amp; Research Qual.</div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <MoatBar score={s.moat_score ?? null} />
+                          {s.research_quality_score && (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-950/60 text-sky-300 border border-sky-500/30">
+                              RQ {s.research_quality_score.total_score}/100
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] text-slate-500 uppercase mb-0.5">Reconciliation</div>
+                        <VerificationPill status={s.verification_status} />
+                      </div>
+                      <div>
+                        <div className="text-[9px] text-slate-500 uppercase mb-0.5">Quality Funnel</div>
+                        <LayerSignalPills stock={s} />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#1a2233]">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/stock/${encodeURIComponent(s.symbol)}`)}
+                        className="flex-1 py-1.5 px-2.5 rounded bg-[#161f30] hover:bg-emerald-600/20 border border-[#243049] text-emerald-300 text-[10px] font-semibold text-center"
+                      >
+                        Full View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleResyncTicker(s.symbol)}
+                        disabled={resyncingTicker === s.symbol}
+                        className="flex-1 py-1.5 px-2.5 rounded bg-[#161f30] hover:bg-blue-600/20 border border-[#243049] text-blue-300 text-[10px] font-semibold disabled:opacity-50 text-center"
+                      >
+                        {resyncingTicker === s.symbol ? '...' : computed ? 'Re-sync' : 'DCF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedTicker(isExpanded ? null : s.symbol)}
+                        className="inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded bg-[#161f30] border border-[#243049] text-slate-200 text-[10px] font-semibold"
+                      >
+                        {isExpanded ? 'Hide' : 'Details'}
+                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  {isExpanded && (
+                    <ExpandedDetail
+                      stock={s}
+                      inrUnit={inrUnit}
+                      includeDcf={includeDcf}
+                      resyncing={resyncingTicker === s.symbol}
+                      onResync={handleResyncTicker}
+                      onOpenStock={(sym) => navigate(`/stock/${encodeURIComponent(sym)}`)}
+                    />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
             <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 uppercase text-[10px] tracking-wider">
               <tr>
@@ -1328,7 +1962,7 @@ export const BuffetScreenerPage: React.FC = () => {
                 <th className="py-2.5 px-3 text-center cursor-pointer hover:text-slate-200" onClick={() => handleSort('moat_score')}>
                   Moat
                 </th>
-                <th className="py-2.5 px-3 text-center">Audit Gate</th>
+                <th className="py-2.5 px-3 text-center">Reconciliation</th>
                 <th className="py-2.5 px-3 text-center">Layers (L1 · L2 · L3)</th>
                 <th className="py-2.5 px-3 text-center">Actions</th>
               </tr>
@@ -1499,7 +2133,7 @@ export const BuffetScreenerPage: React.FC = () => {
 
         {/* Pagination Bar */}
         {data && data.total_pages > 1 && (
-          <div className="flex items-center justify-between px-4 py-2.5 bg-[#0c101a] border-t border-[#1f293d] text-xs font-mono text-slate-400">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 bg-[#0c101a] border-t border-[#1f293d] text-xs font-mono text-slate-400">
             <span>
               Page {data.page} of {data.total_pages} · Showing {stocks.length} of {data.total_universe_matching.toLocaleString()} matching
             </span>

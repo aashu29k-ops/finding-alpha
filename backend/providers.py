@@ -432,60 +432,106 @@ _http_session.headers.update({
     "Accept": "*/*",
 })
 
+def _extract_1d_bars_from_chart(result_obj: Dict[str, Any]) -> tuple:
+    """Extract (latest_close, prev_close, as_of_date, prev_date) from Yahoo Finance chart payload."""
+    timestamps = result_obj.get("timestamp") or []
+    quote_block = (result_obj.get("indicators", {}).get("quote") or [{}])[0]
+    closes = quote_block.get("close") or []
+    meta = result_obj.get("meta") or {}
+    tz_offset = int(meta.get("gmtoffset") or 0)
+
+    by_day: Dict[str, float] = {}
+    ordered_days: List[str] = []
+    for ts, cl in zip(timestamps, closes):
+        if ts is None or cl is None:
+            continue
+        try:
+            fcl = float(cl)
+            if math.isnan(fcl) or math.isinf(fcl):
+                continue
+            day_str = datetime.utcfromtimestamp(int(ts) + tz_offset).strftime("%Y-%m-%d")
+            if day_str not in by_day:
+                ordered_days.append(day_str)
+            by_day[day_str] = fcl
+        except Exception:
+            continue
+
+    if len(ordered_days) >= 2:
+        d_cur = ordered_days[-1]
+        d_prev = ordered_days[-2]
+        return by_day[d_cur], by_day[d_prev], d_cur, d_prev
+    if len(ordered_days) == 1:
+        d_cur = ordered_days[-1]
+        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+        return by_day[d_cur], float(prev) if prev else None, d_cur, None
+    price = meta.get("regularMarketPrice")
+    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+    return (float(price) if price else None, float(prev) if prev else None, None, None)
+
+
 def get_market_overview() -> List[Dict]:
-    cache_key = "market_overview"
+    cache_key = "market_overview_v2"
     cached = cache_get(cache_key, ttl_seconds=60)
     if cached:
         return cached
 
     results = []
     def fetch_one(name, symbol):
+        price = prev = as_of_date = prev_date = None
         try:
-            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=2d"
-            r = _http_session.get(url, timeout=5)
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=5d"
+            r = _http_session.get(url, timeout=6)
             if r.status_code == 200:
-                meta = r.json().get("chart", {}).get("result", [{}])[0].get("meta", {})
-                price = meta.get("regularMarketPrice")
-                prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-                change = None
-                change_pct = None
-                if price and prev and prev != 0:
-                    change = round(price - prev, 4)
-                    change_pct = round((price - prev) / prev * 100, 2)
-                return {
-                    "name": name,
-                    "symbol": symbol,
-                    "price": round(price, 4) if price else None,
-                    "change": change,
-                    "change_pct": change_pct,
-                    "direction": "up" if (change_pct or 0) >= 0 else "down",
-                    "data_freshness": "DELAYED",
-                }
+                res_list = r.json().get("chart", {}).get("result", [])
+                if res_list:
+                    price, prev, as_of_date, prev_date = _extract_1d_bars_from_chart(res_list[0])
         except Exception:
             pass
 
-        # Fallback to yf.Ticker with custom session
-        try:
-            t = yf.Ticker(symbol, session=_http_session)
-            info = t.fast_info
-            price = getattr(info, "last_price", None)
-            prev = getattr(info, "previous_close", None)
-            change = None
-            change_pct = None
-            if price and prev and prev != 0:
-                change = round(price - prev, 4)
-                change_pct = round((price - prev) / prev * 100, 2)
+        if price is None or prev is None:
+            try:
+                t = yf.Ticker(symbol, session=_http_session)
+                hist = t.history(period="5d", interval="1d")
+                if hist is not None and not hist.empty and "Close" in hist.columns:
+                    closes = hist["Close"].dropna()
+                    if len(closes) >= 2:
+                        price = float(closes.iloc[-1])
+                        prev = float(closes.iloc[-2])
+                        as_of_date = str(closes.index[-1])[:10]
+                        prev_date = str(closes.index[-2])[:10]
+            except Exception:
+                pass
+
+        if price is not None and prev is not None and prev != 0:
+            change = round(price - prev, 4)
+            change_pct = round(((price - prev) / prev) * 100.0, 2)
             return {
                 "name": name,
                 "symbol": symbol,
-                "price": round(price, 4) if price else None,
+                "price": round(price, 4),
+                "prev_close": round(prev, 4),
                 "change": change,
                 "change_pct": change_pct,
-                "direction": "up" if (change_pct or 0) >= 0 else "down",
+                "direction": "up" if change_pct >= 0 else "down",
+                "period": "1D",
+                "as_of_date": as_of_date,
+                "prev_close_date": prev_date,
+                "source": "Yahoo Finance",
+                "type_tag": "CALCULATED",
                 "data_freshness": "DELAYED",
             }
-        except Exception:
-            return {"name": name, "symbol": symbol, "price": None, "change": None, "change_pct": None, "direction": "neutral"}
+        return {
+            "name": name,
+            "symbol": symbol,
+            "price": None,
+            "change": None,
+            "change_pct": None,
+            "direction": "neutral",
+            "period": "1D",
+            "source": "Yahoo Finance",
+            "type_tag": "CALCULATED",
+            "data_freshness": "UNAVAILABLE",
+        }
 
     with ThreadPoolExecutor(max_workers=8) as ex:
         futures = {ex.submit(fetch_one, name, sym): name for name, sym in MARKET_INDICES.items()}
@@ -512,38 +558,51 @@ SECTOR_ETFS = {
 }
 
 def get_sector_performance() -> List[Dict]:
-    cache_key = "sector_performance"
+    cache_key = "sector_performance_v2"
     cached = cache_get(cache_key, ttl_seconds=300)
     if cached:
         return cached
 
     results = []
     def fetch_sector(name, etf):
+        price = prev = as_of_date = prev_date = None
         try:
-            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{etf}?interval=1d&range=2d"
-            r = _http_session.get(url, timeout=5)
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{etf}?interval=1d&range=5d"
+            r = _http_session.get(url, timeout=6)
             if r.status_code == 200:
-                meta = r.json().get("chart", {}).get("result", [{}])[0].get("meta", {})
-                price = meta.get("regularMarketPrice")
-                prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-                change_pct = None
-                if price and prev and prev != 0:
-                    change_pct = round((price - prev) / prev * 100, 2)
-                return {"sector": name, "etf": etf, "price": round(price, 2) if price else None, "change_pct": change_pct}
+                res_list = r.json().get("chart", {}).get("result", [])
+                if res_list:
+                    price, prev, as_of_date, prev_date = _extract_1d_bars_from_chart(res_list[0])
         except Exception:
             pass
 
-        try:
-            t = yf.Ticker(etf, session=_http_session)
-            info = t.fast_info
-            price = getattr(info, "last_price", None)
-            prev = getattr(info, "previous_close", None)
-            change_pct = None
-            if price and prev and prev != 0:
-                change_pct = round((price - prev) / prev * 100, 2)
-            return {"sector": name, "etf": etf, "price": round(price, 2) if price else None, "change_pct": change_pct}
-        except Exception:
-            return {"sector": name, "etf": etf, "price": None, "change_pct": None}
+        if price is None or prev is None:
+            try:
+                t = yf.Ticker(etf, session=_http_session)
+                hist = t.history(period="5d", interval="1d")
+                if hist is not None and not hist.empty and "Close" in hist.columns:
+                    closes = hist["Close"].dropna()
+                    if len(closes) >= 2:
+                        price = float(closes.iloc[-1])
+                        prev = float(closes.iloc[-2])
+                        as_of_date = str(closes.index[-1])[:10]
+                        prev_date = str(closes.index[-2])[:10]
+            except Exception:
+                pass
+
+        if price is not None and prev is not None and prev != 0:
+            change_pct = round(((price - prev) / prev) * 100.0, 2)
+            return {
+                "sector": name,
+                "etf": etf,
+                "price": round(price, 2),
+                "change_pct": change_pct,
+                "period": "1D",
+                "as_of_date": as_of_date,
+                "source": "Yahoo Finance",
+                "type_tag": "CALCULATED",
+            }
+        return {"sector": name, "etf": etf, "price": None, "change_pct": None, "period": "1D", "source": "Yahoo Finance"}
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         futures = {ex.submit(fetch_sector, name, etf): name for name, etf in SECTOR_ETFS.items()}

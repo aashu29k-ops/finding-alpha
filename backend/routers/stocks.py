@@ -1,7 +1,11 @@
 """Stock detail router (US + International / NSE / BSE support)"""
 from fastapi import APIRouter, HTTPException, Query
 from providers import get_providers
-from services.news_summary import _fetch_yfinance_ticker_news
+from services.news_summary import (
+    _fetch_yfinance_ticker_news,
+    classify_headline_category,
+    analyze_headline_dimensions,
+)
 
 router = APIRouter()
 _finviz, _yf = get_providers()
@@ -65,22 +69,26 @@ def get_financials(ticker: str):
 @router.get("/{ticker}/news")
 def get_news(ticker: str):
     t = ticker.upper().strip()
-    if not _is_non_us(t):
-        fv_news = _finviz.get_news(t)
-        if fv_news:
-            return fv_news
-    yf_articles = _fetch_yfinance_ticker_news(t)
-    return [
-        {
-            "title": a.get("title"),
+    yf_articles = _fetch_yfinance_ticker_news(t, strict_headline_match=True)
+    out = []
+    for a in yf_articles:
+        title = a.get("title") or ""
+        summary = a.get("summary") or ""
+        cat, theme = classify_headline_category(title, summary)
+        dims = analyze_headline_dimensions(title, summary, relevance_bucket=cat)
+        out.append({
+            "title": title,
             "url": a.get("url"),
             "source": a.get("source") or "Yahoo Finance",
             "date": (a.get("published") or "")[:16].replace("T", " "),
             "published": a.get("published"),
-            "summary": a.get("summary"),
-        }
-        for a in yf_articles
-    ]
+            "summary": summary,
+            "ticker_tags": a.get("ticker_tags") or [t],
+            "category": cat,
+            "category_theme": theme,
+            **dims,
+        })
+    return out
 
 
 @router.get("/{ticker}/insider")

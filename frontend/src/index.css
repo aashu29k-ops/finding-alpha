@@ -6,6 +6,8 @@
   html {
     -webkit-text-size-adjust: 100%;
     touch-action: pan-x pan-y pinch-zoom;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
@@ -13,6 +15,8 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   /* Custom scrollbars for professional terminal feel */

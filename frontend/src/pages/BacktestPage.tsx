@@ -187,7 +187,7 @@ export const BacktestPage: React.FC = () => {
   const isRunning = jobState && (jobState.status === 'pending' || jobState.status === 'running');
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-6 max-w-7xl mx-auto overflow-x-clip">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
@@ -437,7 +437,31 @@ export const BacktestPage: React.FC = () => {
               </h2>
               <span className="text-[10px] font-mono text-slate-500">Undervalued = &gt;30% Margin of Safety</span>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-[#1a2233] font-mono text-xs">
+              {buckets.map((b) => {
+                const bColor =
+                  b.bucket === 'Undervalued'
+                    ? 'text-emerald-400'
+                    : b.bucket === 'Fairly Valued'
+                    ? 'text-amber-400'
+                    : 'text-rose-400';
+                return (
+                  <div key={b.bucket} className="p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`font-bold text-sm ${bColor}`}>{b.bucket}</span>
+                      <span className="text-[11px] text-slate-300">Signals: <strong>{b.total_signals}</strong></span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[10px] pt-1.5 border-t border-[#161f30]">
+                      <div className="flex justify-between"><span className="text-slate-500">1Y Ret / Alpha</span><span className="text-slate-200">{fmtPct(b.avg_return_1y_pct)} / <strong className={(b.avg_alpha_1y_pct || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtPct(b.avg_alpha_1y_pct)}</strong></span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">3Y Ret / Alpha</span><span className="text-slate-200">{fmtPct(b.avg_return_3y_pct)} / <strong className={(b.avg_alpha_3y_pct || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtPct(b.avg_alpha_3y_pct)}</strong></span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">SPY 3Y · Win Rate</span><span className="text-blue-400">{fmtPct(b.spy_return_3y_pct)} · {b.win_rate_3y_pct !== null ? `${b.win_rate_3y_pct}%` : '--'}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">5Y Ret / Alpha</span><span className="text-slate-200">{fmtPct(b.avg_return_5y_pct)} / <strong className={(b.avg_alpha_5y_pct || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtPct(b.avg_alpha_5y_pct)}</strong></span></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs font-mono">
                 <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase">
                   <tr>
@@ -721,7 +745,41 @@ export const BacktestPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto max-h-[460px]">
+            <div className="md:hidden divide-y divide-[#1a2233] max-h-[460px] overflow-y-auto font-mono text-xs">
+              {filteredObservations.slice(0, 200).map((o, i) => (
+                <div
+                  key={`${o.ticker}_${o.rebalance_date}_${i}`}
+                  onClick={() => navigate(`/stock/${o.ticker}`)}
+                  className="p-3.5 space-y-2 hover:bg-[#161f30] cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-blue-400 flex items-center gap-1">
+                        <span>{o.ticker}</span>
+                        <ExternalLink className="w-3 h-3 opacity-50" />
+                      </div>
+                      <div className="text-[10px] text-slate-400">Trade {o.trade_date} · Filed {o.filed_date}</div>
+                    </div>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 ${
+                      o.bucket === 'Undervalued'
+                        ? 'bg-emerald-900/40 text-emerald-400'
+                        : o.bucket === 'Fairly Valued'
+                        ? 'bg-amber-900/40 text-amber-400'
+                        : 'bg-rose-900/40 text-rose-400'
+                    }`}>
+                      {o.bucket}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-[10px] pt-1.5 border-t border-[#161f30]">
+                    <div><span className="text-slate-500 block">Unadj / IV</span><span className="text-slate-200">{fmtMoney(o.unadjusted_price)} / <strong className="text-amber-300">{fmtMoney(o.intrinsic_value_per_share)}</strong></span></div>
+                    <div><span className="text-slate-500 block">MoS % · Split</span><span className={o.margin_of_safety_pct >= 30 ? 'text-emerald-400 font-bold' : o.margin_of_safety_pct >= 0 ? 'text-amber-400 font-bold' : 'text-rose-400 font-bold'}>{o.margin_of_safety_pct.toFixed(1)}% ({o.split_factor_to_today}x)</span></div>
+                    <div><span className="text-slate-500 block">1Y / 3Y / SPY</span><span className="text-slate-200">{fmtPct(o.return_1y_pct)} / {fmtPct(o.return_3y_pct)} / {fmtPct(o.spy_3y_pct)}</span></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto max-h-[460px]">
               <table className="w-full text-left text-xs font-mono">
                 <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase sticky top-0">
                   <tr>

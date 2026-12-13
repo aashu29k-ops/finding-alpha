@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { NewsItem } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
@@ -6,10 +7,12 @@ import { MarketBriefCard } from '../components/MarketBriefCard';
 import { Newspaper, Search, ExternalLink, RefreshCw, Filter } from 'lucide-react';
 
 export const NewsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [articles, setArticles] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSource, setSelectedSource] = useState('ALL');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [lastUpdated, setLastUpdated] = useState<string>('');
 
   const loadNews = async () => {
@@ -30,27 +33,29 @@ export const NewsPage: React.FC = () => {
   }, []);
 
   const sources = ['ALL', ...Array.from(new Set(articles.map((a) => a.source).filter(Boolean)))];
+  const categories = ['ALL', ...Array.from(new Set(articles.map((a) => a.category).filter(Boolean) as string[]))];
 
   const filteredArticles = articles.filter((a) => {
     const matchesSource = selectedSource === 'ALL' || a.source === selectedSource;
+    const matchesCategory = selectedCategory === 'ALL' || a.category === selectedCategory;
     const matchesSearch =
       !searchTerm ||
       a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (a.summary && a.summary.toLowerCase().includes(searchTerm.toLowerCase()));
-    return matchesSource && matchesSearch;
+    return matchesSource && matchesCategory && matchesSearch;
   });
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-6 max-w-7xl mx-auto overflow-x-clip">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-blue-400" />
-            Global Financial Wire & Intelligence
+            Global Financial Wire &amp; Market Brief
           </h1>
           <p className="text-xs text-slate-400 font-mono mt-0.5">
-            Aggregated institutional financial feeds across WSJ, Reuters, CNBC, MarketWatch & Bloomberg
+            Financial RSS + Yahoo Finance feeds · Strict ticker-in-headline matching &amp; separated tone, fundamental impact, and market reaction
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -82,12 +87,23 @@ export const NewsPage: React.FC = () => {
           />
         </div>
 
-        {/* Source Dropdown / Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 font-mono text-xs">
+        {/* Source & Category Filters */}
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
           <span className="text-slate-400 text-[11px] mr-1 flex items-center gap-1">
             <Filter className="w-3 h-3" />
-            SOURCE:
+            FILTERS:
           </span>
+          <select
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            className="bg-[#161f30] border border-[#243049] rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+          >
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c === 'ALL' ? 'All Categories' : c}
+              </option>
+            ))}
+          </select>
           <select
             value={selectedSource}
             onChange={(e) => setSelectedSource(e.target.value)}
@@ -95,7 +111,7 @@ export const NewsPage: React.FC = () => {
           >
             {sources.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {s === 'ALL' ? 'All Sources' : s}
               </option>
             ))}
           </select>
@@ -121,10 +137,29 @@ export const NewsPage: React.FC = () => {
               className="bg-[#111622] hover:bg-[#141b2a] border border-[#1f293d] hover:border-blue-500/40 p-4 rounded-lg flex flex-col justify-between transition-all group"
             >
               <div>
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1.5">
-                  <span className="text-blue-400 font-semibold bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">
-                    {article.source}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-slate-400 mb-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-blue-400 font-semibold bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">
+                      {article.source}
+                    </span>
+                    {article.category && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#161f30] text-slate-300 border border-[#243049] text-[10px]">
+                        {article.category_theme && article.category_theme !== article.category
+                          ? `${article.category} · ${article.category_theme}`
+                          : article.category}
+                      </span>
+                    )}
+                    {(article.ticker_tags || []).map((tk) => (
+                      <button
+                        key={tk}
+                        type="button"
+                        onClick={() => navigate(`/stock/${encodeURIComponent(tk)}`)}
+                        className="px-1.5 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold hover:bg-indigo-900/60"
+                      >
+                        {tk}
+                      </button>
+                    ))}
+                  </div>
                   <span>{article.published ? new Date(article.published).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
                 </div>
 
@@ -141,6 +176,38 @@ export const NewsPage: React.FC = () => {
                   <p className="text-xs text-slate-400 mt-2 line-clamp-2 leading-relaxed">
                     {article.summary.replace(/<[^>]*>?/gm, '')}
                   </p>
+                )}
+
+                {(article.news_sentiment || article.fundamental_impact || article.market_reaction) && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5 font-mono text-[9px]">
+                    {article.news_sentiment && (
+                      <span className={`px-1.5 py-0.5 rounded border ${
+                        article.news_sentiment.label.includes('Positive')
+                          ? 'bg-emerald-950/40 text-emerald-300 border-emerald-500/25'
+                          : article.news_sentiment.label.includes('Negative')
+                          ? 'bg-rose-950/40 text-rose-300 border-rose-500/25'
+                          : 'bg-slate-800/70 text-slate-300 border-slate-700'
+                      }`}>
+                        Tone: {article.news_sentiment.label}
+                      </span>
+                    )}
+                    {article.fundamental_impact && (
+                      <span className={`px-1.5 py-0.5 rounded border ${
+                        article.fundamental_impact.level === 'Direct Fundamental'
+                          ? 'bg-sky-950/50 text-sky-300 border-sky-500/30'
+                          : article.fundamental_impact.level === 'Macro / Indirect'
+                          ? 'bg-amber-950/40 text-amber-300 border-amber-500/25'
+                          : 'bg-slate-800/70 text-slate-400 border-slate-700'
+                      }`}>
+                        Impact: {article.fundamental_impact.level}
+                      </span>
+                    )}
+                    {article.market_reaction && (
+                      <span className="px-1.5 py-0.5 rounded border bg-[#141c2c] text-slate-300 border-[#243049]">
+                        Reaction: {article.market_reaction.status === 'Price Move Cited' ? article.market_reaction.direction : 'None cited'}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
 

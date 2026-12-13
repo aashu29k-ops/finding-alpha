@@ -95,7 +95,7 @@ export const OptionsPage: React.FC = () => {
   const isNetLongGamma = (analytics?.net_gex || 0) >= 0;
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-6 max-w-7xl mx-auto overflow-x-clip">
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
@@ -528,7 +528,41 @@ export const OptionsPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto max-h-96">
+        <div className="md:hidden space-y-2 max-h-96 overflow-y-auto">
+          {chartStrikes.map((s) => {
+            const isCW = s.strike === analytics?.call_wall;
+            const isPW = s.strike === analytics?.put_wall;
+            const isNearSpot = Math.abs(s.strike - spotPrice) <= (spotPrice * 0.008);
+            return (
+              <div
+                key={s.strike}
+                className={`bg-[#0d1220] border rounded-md p-3 space-y-1.5 text-[10px] ${
+                  isCW ? 'border-emerald-500/40' : isPW ? 'border-rose-500/40' : isNearSpot ? 'border-blue-500/40' : 'border-[#1f293d]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-100 text-xs">
+                    <span>${s.strike.toFixed(2)}</span>
+                    {isNearSpot && <span className="text-[9px] text-blue-400 font-normal">(SPOT)</span>}
+                    {isCW && <span className="px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-400 text-[8px] border border-emerald-500/30">CALL WALL</span>}
+                    {isPW && <span className="px-1 py-0.2 rounded bg-rose-500/20 text-rose-400 text-[8px] border border-rose-500/30">PUT WALL</span>}
+                  </div>
+                  <span className={`font-bold ${s.net_gex >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    Net GEX: {s.net_gex > 0 ? `+${s.net_gex.toFixed(2)}` : s.net_gex.toFixed(2)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-1 border-t border-[#161f30]">
+                  <div className="flex justify-between"><span className="text-slate-500">Call GEX / OI</span><span className="text-emerald-400">{s.call_gex.toFixed(2)} / {s.call_oi.toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Put GEX / OI</span><span className="text-rose-400">{s.put_gex.toFixed(2)} / {s.put_oi.toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Call Vol</span><span className="text-slate-300">{s.call_vol?.toLocaleString() || '--'}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Put Vol</span><span className="text-slate-300">{s.put_vol?.toLocaleString() || '--'}</span></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto max-h-96">
           <table className="w-full text-left">
             <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase sticky top-0 z-10">
               <tr>

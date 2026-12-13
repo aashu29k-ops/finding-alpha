@@ -22,13 +22,13 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import or_
 
 from database import SessionLocal, TickerMaster, DcfValuationCache, DcfBatchJob
-from services.ticker_master import ensure_ticker_master_synced, get_us_screener_snapshot_map
+from services.ticker_master import ensure_ticker_master_synced
 from services.three_statement_dcf import build_three_statement_dcf_model
 from services.buffet_layers import market_cap_segment, classify_valuation
 from services.buffet_config import load_config
 
 logger = logging.getLogger("dcf_screener_service")
-DCF_CACHE_SCHEMA_VERSION = 3
+DCF_CACHE_SCHEMA_VERSION = 8
 _warm_lock = threading.Lock()
 _warming_markets: set[str] = set()
 
@@ -80,7 +80,10 @@ def _layer_summary(model: Dict[str, Any]) -> Dict[str, Any]:
         "price_vs_iv_pct": val.get("price_vs_iv_pct"),
         "layer1_status": l1.get("status"),
         "layer1_counts": l1.get("counts"),
+        "layer1_failed_summary": l1.get("failed_summary"),
         "layer1_checks": _slim(l1.get("checks")),
+        "separate_ratings": layers.get("separate_ratings"),
+        "moat_assessment": layers.get("moat_assessment"),
         "layer2_status": l2.get("status"),
         "layer2_counts": l2.get("counts"),
         "layer2_checks": _slim(l2.get("checks")),
@@ -128,16 +131,31 @@ def _model_to_cache_row(model: Dict[str, Any]) -> Optional[DcfValuationCache]:
         "exchange": model.get("exchange"),
         "index_tags": tags,
         "cik_or_isin": model.get("cik_or_isin"),
+        "cik_label": model.get("cik_label"),
         "currency": model.get("currency"),
         "currency_symbol": model.get("currency_symbol"),
         "sector": model.get("sector"),
         "industry": model.get("industry"),
         "is_financial": model.get("is_financial"),
+        "base_period": model.get("base_period"),
+        "latest_accession_number": model.get("latest_accession_number"),
         "price": model.get("market_price"),
+        "price_as_of": model.get("price_as_of"),
         "market_cap": model.get("market_cap"),
-        "pe": round(model["market_price"] / (dcf["owner_earnings_ttm"] / model["diluted_shares"]), 1)
-        if (model.get("market_price") and dcf.get("owner_earnings_ttm") and model.get("diluted_shares") and dcf["owner_earnings_ttm"] > 0)
-        else None,
+        "enterprise_value": model.get("enterprise_value"),
+        "diluted_shares": model.get("diluted_shares"),
+        "shares_basis": model.get("shares_basis"),
+        "cash_definition": model.get("cash_definition"),
+        "eps_ttm": dcf.get("eps_ttm"),
+        "eps_basis": dcf.get("eps_basis"),
+        "eps_period": dcf.get("eps_period"),
+        "eps_type_tag": dcf.get("eps_type_tag"),
+        "pe": dcf.get("pe_gaap_ttm"),
+        "year1_revenue_check": model.get("year1_revenue_check"),
+        "reconciliation_checks": model.get("reconciliation_checks"),
+        "restatement_info": model.get("restatement_info"),
+        "verdict_withheld": bool(model.get("verdict_withheld")),
+        "verdict_withhold_reasons": model.get("verdict_withhold_reasons") or [],
         "roe": hb.get("roe_5y_avg_pct"),
         "roce_5y_avg": hb.get("roic_5y_avg_pct"),
         "roic_10y_avg": hb.get("roic_10y_avg_pct"),
@@ -152,9 +170,18 @@ def _model_to_cache_row(model: Dict[str, Any]) -> Optional[DcfValuationCache]:
         "wacc_pct": wacc.get("wacc_pct"),
         "risk_free_pct": wacc.get("risk_free_rate_pct"),
         "beta": wacc.get("beta"),
+        "beta_high_flag": bool(wacc.get("beta_high_flag")),
+        "beta_low_flag": bool(wacc.get("beta_low_flag")),
         "intrinsic_value": dcf.get("intrinsic_value_per_share"),
         "intrinsic_value_perpetuity": dcf.get("intrinsic_value_perpetuity"),
         "intrinsic_value_exit_multiple": dcf.get("intrinsic_value_exit_multiple"),
+        "implied_g_from_exit_pct": dcf.get("implied_g_from_exit_pct"),
+        "exit_implied_growth_warning": dcf.get("exit_implied_growth_warning"),
+        "valuation_range": model.get("valuation_range"),
+        "research_quality_score": model.get("research_quality_score"),
+        "scenarios": model.get("scenarios"),
+        "reverse_dcf": model.get("reverse_dcf"),
+        "sensitivity_grid": model.get("sensitivity_grid"),
         "graham_number": dcf.get("graham_number"),
         "epv_intrinsic_value": dcf.get("epv_value"),
         "iv_method": dcf.get("iv_method"),
@@ -347,7 +374,8 @@ def query_universe_screener(
     m = "US" if market.upper() == "US" else "IN"
     warm_initial_cache_if_needed(m)
 
-    nq_snap = get_us_screener_snapshot_map(force_refresh=False) if m == "US" else {}
+    # Strict Phase 1 rule: only Yahoo Finance and SEC EDGAR data are displayed (no Nasdaq API prices)
+    nq_snap: Dict[str, Dict[str, Any]] = {}
     mkt_cfg = load_config(m)
     cur_sym = "$" if m == "US" else "₹"
 
@@ -462,7 +490,7 @@ def query_universe_screener(
                 "quality_score": None,
                 "buffet_pass": False,
                 "verification_status": "PENDING_DCF",
-                "filing_source": "SEC 10-K / 10-Q" if m == "US" else "Ind-AS (NSE/BSE)",
+                "filing_source": "SEC EDGAR 10-K / 10-Q" if m == "US" else "Yahoo Finance (Ind-AS Statements)",
                 "dcf_computed": False,
             }
 
@@ -606,7 +634,6 @@ def run_dcf_batch_worker(
     selected index/market universe tickers.
     """
     m = "US" if market.upper() == "US" else "IN"
-    nq_snap = get_us_screener_snapshot_map(force_refresh=False) if m == "US" else {}
     mkt_cfg = load_config(m)
     cur_sym = "$" if m == "US" else "₹"
 
@@ -622,12 +649,9 @@ def run_dcf_batch_worker(
     finally:
         db.close()
 
-    if m == "US":
-        # Prioritize largest market cap stocks inside selected index first
-        candidates.sort(key=lambda s: nq_snap.get(s, {}).get("market_cap") or 0, reverse=True)
-    else:
-        priority_set = {s: idx for idx, s in enumerate(SEED_PRIORITY_INDIA)}
-        candidates.sort(key=lambda s: priority_set.get(s, 99999))
+    seed_list = SEED_PRIORITY_US if m == "US" else SEED_PRIORITY_INDIA
+    priority_set = {s: idx for idx, s in enumerate(seed_list)}
+    candidates.sort(key=lambda s: priority_set.get(s, 99999))
 
     if not force_refresh:
         candidates = [s for s in candidates if s not in already] or candidates

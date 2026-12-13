@@ -55,7 +55,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const activeText =
     mode === 'page' && text
       ? text
-      : 'Check out Finding Alpha: US & India Buffet Screener, 3-Statement DCF Intrinsic Value, Options GEX & Market Brief.';
+      : 'Check out Finding Alpha: US & India Buffett-style quality screen, 3-Statement DCF Intrinsic Value, Options GEX & Market Brief.';
 
   const fullMessage = `${activeText}\n${activeUrl}`;
   const nativeAvailable = supportsNativeShare();
