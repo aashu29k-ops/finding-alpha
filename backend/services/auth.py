@@ -55,11 +55,11 @@ def _b64url_decode(val: str) -> bytes:
 
 
 def get_owner_email() -> str:
-    return os.getenv("PRO_OWNER_EMAIL", "").strip().lower()
+    return os.getenv("PRO_OWNER_EMAIL", "").strip().strip('"').strip("'").lower()
 
 
 def get_password_hash() -> str:
-    return os.getenv("PRO_PASSWORD_HASH", "").strip()
+    return os.getenv("PRO_PASSWORD_HASH", "").strip().strip('"').strip("'")
 
 
 def is_auth_configured() -> bool:

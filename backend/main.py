@@ -6,6 +6,8 @@ import sys
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 
+_BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(_BACKEND_DIR, ".env"))
 load_dotenv()
 
 from fastapi import FastAPI, HTTPException
