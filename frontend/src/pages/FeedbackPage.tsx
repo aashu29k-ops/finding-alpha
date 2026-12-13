@@ -1,15 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  api,
-  getApiBaseUrl,
-  getDefaultApiBaseUrl,
-  setApiBaseUrl,
-  getHealthUrl,
-  isNativeMobileApp,
-} from '../services/api';
+import { api, getApiBaseUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import {
   User, MessageSquarePlus, ThumbsUp, Send, Download, CheckCircle2,
-  Shield, Sparkles, RefreshCw, AlertCircle, Globe, Smartphone, Wifi
+  Shield, Sparkles, RefreshCw, AlertCircle
 } from 'lucide-react';
 
 interface FeedbackItem {
@@ -28,6 +22,7 @@ interface FeedbackItem {
 const CATEGORIES = ['Feature Request', 'Bug Report', 'Data / Valuation', 'UI / UX', 'Other'];
 
 export const FeedbackPage: React.FC = () => {
+  const { isPro } = useAuth();
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [loading, setLoading] = useState<boolean>(true);
@@ -40,10 +35,6 @@ export const FeedbackPage: React.FC = () => {
   const [message, setMessage] = useState<string>('');
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
-
-  const [serverInput, setServerInput] = useState<string>(() => getApiBaseUrl());
-  const [connStatus, setConnStatus] = useState<'idle' | 'testing' | 'online' | 'offline'>('idle');
-  const [connMsg, setConnMsg] = useState<string>('');
 
   const loadFeedback = useCallback(async () => {
     setLoading(true);
@@ -100,44 +91,6 @@ export const FeedbackPage: React.FC = () => {
   };
 
   const apiBase = getApiBaseUrl();
-  const isNativeApk = isNativeMobileApp();
-
-  const handleTestConnection = async () => {
-    setConnStatus('testing');
-    setConnMsg('');
-    const t0 = performance.now();
-    try {
-      const res = await fetch(getHealthUrl());
-      const ms = Math.round(performance.now() - t0);
-      if (res.ok) {
-        setConnStatus('online');
-        setConnMsg(`Connected (${ms} ms) via ${getHealthUrl()}`);
-      } else {
-        setConnStatus('offline');
-        setConnMsg(`Server responded with HTTP ${res.status}`);
-      }
-    } catch (err: any) {
-      setConnStatus('offline');
-      setConnMsg(err?.message || 'Unable to reach cloud backend');
-    }
-  };
-
-  const handleSaveServerUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    const active = setApiBaseUrl(serverInput);
-    setServerInput(active);
-    setToast(`API endpoint updated to ${active}`);
-    setTimeout(() => setToast(null), 4000);
-    handleTestConnection();
-  };
-
-  const handleResetServerUrl = () => {
-    const active = setApiBaseUrl('');
-    setServerInput(active);
-    setToast(`Reset to build default (${getDefaultApiBaseUrl()})`);
-    setTimeout(() => setToast(null), 4000);
-    handleTestConnection();
-  };
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto font-mono">
@@ -159,12 +112,14 @@ export const FeedbackPage: React.FC = () => {
             Share feature ideas, report data issues, or learn more about the architect behind Finding Alpha.
           </p>
         </div>
-        <a
-          href={`${apiBase}/feedback/export.csv`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#243049] text-xs text-slate-200 self-start"
-        >
-          <Download className="w-3.5 h-3.5" /> Export Feedback CSV
-        </a>
+        {isPro && (
+          <a
+            href={`${apiBase}/feedback/export.csv`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#243049] text-xs text-slate-200 self-start"
+          >
+            <Download className="w-3.5 h-3.5" /> Export Feedback CSV
+          </a>
+        )}
       </div>
 
       {/* Dedicated About the Owner Card */}
@@ -349,80 +304,6 @@ export const FeedbackPage: React.FC = () => {
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Cloud Server & Mobile App Connection */}
-      <div className="bg-[#111622] border border-[#1f293d] rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1a2233] pb-3">
-          <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-xs font-bold uppercase text-slate-200">
-              Cloud Server &amp; Mobile App Connection
-            </h3>
-          </div>
-          <div className="flex items-center gap-2 text-[10px]">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 font-semibold">
-              <Smartphone className="w-3 h-3" />
-              {isNativeApk ? 'Android APK' : 'Web / PWA'}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-[#161f30] text-slate-300 border border-[#243049]">
-              Active: {apiBase}
-            </span>
-          </div>
-        </div>
-
-        <form onSubmit={handleSaveServerUrl} className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={serverInput}
-            onChange={(e) => setServerInput(e.target.value)}
-            placeholder="https://your-finding-alpha.onrender.com"
-            className="flex-1 bg-[#0d1220] border border-[#243049] rounded px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleTestConnection}
-              disabled={connStatus === 'testing'}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#243049] text-xs text-slate-200 disabled:opacity-50"
-            >
-              <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-              {connStatus === 'testing' ? 'Testing...' : 'Test Connection'}
-            </button>
-            <button
-              type="submit"
-              className="px-3 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
-            >
-              Save URL
-            </button>
-            <button
-              type="button"
-              onClick={handleResetServerUrl}
-              className="px-3 py-2 rounded bg-[#161f30] hover:bg-[#1e2a42] border border-[#243049] text-xs text-slate-400 hover:text-slate-200"
-            >
-              Reset Default
-            </button>
-          </div>
-        </form>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span>
-            Works on any Wi-Fi or 4G/5G network when pointed to your deployed cloud HTTPS URL (no local laptop required).
-          </span>
-          {connStatus !== 'idle' && (
-            <span
-              className={`px-2 py-0.5 rounded border font-semibold ${
-                connStatus === 'online'
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                  : connStatus === 'offline'
-                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                  : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-              }`}
-            >
-              {connStatus === 'online' ? 'ONLINE' : connStatus === 'offline' ? 'OFFLINE' : 'CHECKING'} · {connMsg}
-            </span>
           )}
         </div>
       </div>

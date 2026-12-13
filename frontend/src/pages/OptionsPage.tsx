@@ -191,12 +191,12 @@ export const OptionsPage: React.FC = () => {
       </div>
 
       {/* Hero Positioning KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono min-w-0">
         {/* Metric 1: Net Gamma Exposure (Net GEX) */}
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="uppercase tracking-wider font-semibold">Market Maker Net GEX</span>
-            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative overflow-hidden min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400">
+            <span className="uppercase tracking-wider font-sans font-semibold truncate">Market Maker Net GEX</span>
+            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 whitespace-nowrap ${
               isNetLongGamma ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
             }`}>
               {isNetLongGamma ? 'LONG GAMMA' : 'SHORT GAMMA'}
@@ -224,13 +224,13 @@ export const OptionsPage: React.FC = () => {
         </div>
 
         {/* Metric 2: Call Wall */}
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="uppercase tracking-wider font-semibold text-emerald-400 flex items-center gap-1">
-              <ArrowUpRight className="w-3.5 h-3.5" />
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative overflow-hidden min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400">
+            <span className="uppercase tracking-wider font-sans font-semibold text-emerald-400 flex items-center gap-1 min-w-0 truncate">
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
               Call Wall Strike
             </span>
-            <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20">
+            <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20 shrink-0 whitespace-nowrap">
               MAJOR RESISTANCE
             </span>
           </div>
@@ -256,13 +256,13 @@ export const OptionsPage: React.FC = () => {
         </div>
 
         {/* Metric 3: Put Wall */}
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="uppercase tracking-wider font-semibold text-rose-400 flex items-center gap-1">
-              <ArrowDownRight className="w-3.5 h-3.5" />
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative overflow-hidden min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400">
+            <span className="uppercase tracking-wider font-sans font-semibold text-rose-400 flex items-center gap-1 min-w-0 truncate">
+              <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
               Put Wall Strike
             </span>
-            <span className="text-[10px] bg-rose-500/10 text-rose-400 px-1.5 py-0.5 rounded border border-rose-500/20">
+            <span className="text-[10px] bg-rose-500/10 text-rose-400 px-1.5 py-0.5 rounded border border-rose-500/20 shrink-0 whitespace-nowrap">
               MAJOR SUPPORT
             </span>
           </div>
@@ -288,10 +288,10 @@ export const OptionsPage: React.FC = () => {
         </div>
 
         {/* Metric 4: Portfolio Greeks Feed */}
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="uppercase tracking-wider font-semibold text-indigo-400">Portfolio Greeks Feed</span>
-            <span className="text-[10px] text-slate-500">OI-WEIGHTED</span>
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 relative overflow-hidden min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400">
+            <span className="uppercase tracking-wider font-sans font-semibold text-indigo-400 truncate">Portfolio Greeks Feed</span>
+            <span className="text-[10px] text-slate-500 shrink-0 whitespace-nowrap">OI-WEIGHTED</span>
           </div>
 
           <div className="mt-2.5 space-y-1.5 text-xs">
@@ -348,7 +348,7 @@ export const OptionsPage: React.FC = () => {
                     : 'bg-[#161f30] text-slate-400 hover:text-white'
                 }`}
               >
-                {r === 'narrow' ? '&plusmn;10%' : r === 'medium' ? '&plusmn;20%' : r === 'wide' ? '&plusmn;35%' : 'All'}
+                {r === 'narrow' ? '±10%' : r === 'medium' ? '±20%' : r === 'wide' ? '±35%' : 'All'}
               </button>
             ))}
           </div>
@@ -563,18 +563,18 @@ export const OptionsPage: React.FC = () => {
         </div>
 
         <div className="hidden md:block overflow-x-auto max-h-96">
-          <table className="w-full text-left">
-            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase sticky top-0 z-10">
+          <table className="w-full text-left font-mono tabular-nums">
+            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] font-sans text-slate-400 uppercase sticky top-0 z-10">
               <tr>
-                <th className="py-2.5 px-3">Strike ($)</th>
-                <th className="py-2.5 px-3 text-right">Net GEX</th>
-                <th className="py-2.5 px-3 text-right">Call GEX</th>
-                <th className="py-2.5 px-3 text-right">Put GEX</th>
-                <th className="py-2.5 px-3 text-right">Call OI</th>
-                <th className="py-2.5 px-3 text-right">Put OI</th>
-                <th className="py-2.5 px-3 text-right">Call Vol</th>
-                <th className="py-2.5 px-3 text-right">Put Vol</th>
-                <th className="py-2.5 px-3 text-center">Status</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Strike ($)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Net GEX</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Call GEX</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Put GEX</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Call OI</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Put OI</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Call Vol</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Put Vol</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#161f30]">
@@ -596,9 +596,11 @@ export const OptionsPage: React.FC = () => {
                         : ''
                     }`}
                   >
-                    <td className="py-2 px-3 font-bold text-slate-100 flex items-center gap-1.5">
-                      ${s.strike.toFixed(2)}
-                      {isNearSpot && <span className="text-[9px] text-blue-400 font-normal">(SPOT)</span>}
+                    <td className="py-2 px-3 text-right font-bold text-slate-100 whitespace-nowrap">
+                      <span className="inline-flex items-center justify-end gap-1.5">
+                        ${s.strike.toFixed(2)}
+                        {isNearSpot && <span className="text-[9px] text-blue-400 font-normal">(SPOT)</span>}
+                      </span>
                     </td>
                     <td className={`py-2 px-3 text-right font-bold ${
                       s.net_gex >= 0 ? 'text-emerald-400' : 'text-rose-400'

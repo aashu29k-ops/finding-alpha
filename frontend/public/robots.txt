@@ -1,0 +1,14 @@
+# Finding Alpha — Robots exclusion policy
+# Default noindex across the application; Pro routes & API strictly disallowed.
+User-agent: *
+Disallow: /api/
+Disallow: /admin
+Disallow: /buffet
+Disallow: /screener
+Disallow: /backtest
+Disallow: /options
+Disallow: /watchlist
+Disallow: /heatmap
+Disallow: /sectors
+Disallow: /stock/
+Disallow: /

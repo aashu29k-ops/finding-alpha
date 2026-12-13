@@ -13,20 +13,23 @@ import {
   Menu,
   X,
   Share2,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { getPublicShareUrl, triggerNativeShare } from '../utils/share';
+import { useAuth } from '../context/AuthContext';
 import { ShareModal } from './ShareModal';
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Overview', icon: LayoutDashboard },
-  { path: '/screener', label: 'Screener', icon: Filter },
-  { path: '/buffet', label: 'Buffet Screen', icon: Shield },
-  { path: '/backtest', label: 'Backtest Agent', icon: History },
-  { path: '/heatmap', label: 'Heatmap', icon: Flame },
-  { path: '/watchlist', label: 'Watchlists', icon: Bookmark },
-  { path: '/options', label: 'Options Flow', icon: Layers },
-  { path: '/news', label: 'Market Wire', icon: Newspaper },
-  { path: '/feedback', label: 'Suggestions', icon: MessageSquarePlus },
+  { path: '/', label: 'Overview', icon: LayoutDashboard, proOnly: false },
+  { path: '/screener', label: 'Screener', icon: Filter, proOnly: true },
+  { path: '/buffet', label: 'Buffet Screen', icon: Shield, proOnly: true },
+  { path: '/backtest', label: 'Backtest Agent', icon: History, proOnly: true },
+  { path: '/heatmap', label: 'Heatmap', icon: Flame, proOnly: true },
+  { path: '/watchlist', label: 'Watchlists', icon: Bookmark, proOnly: false },
+  { path: '/options', label: 'Options Flow', icon: Layers, proOnly: true },
+  { path: '/news', label: 'Market Wire', icon: Newspaper, proOnly: false },
+  { path: '/feedback', label: 'Suggestions', icon: MessageSquarePlus, proOnly: false },
 ];
 
 const MOBILE_PRIMARY_PATHS = ['/', '/buffet', '/screener', '/watchlist'];
@@ -34,6 +37,7 @@ const MOBILE_PRIMARY_PATHS = ['/', '/buffet', '/screener', '/watchlist'];
 export const Sidebar: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const { isPro, isOwner, openLoginModal } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -60,24 +64,46 @@ export const Sidebar: React.FC = () => {
               <NavLink
                 key={item.path}
                 to={item.path}
+                title={item.label}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                  `flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors min-w-0 ${
                     isActive
                       ? isBuffet
                         ? 'bg-amber-600/15 text-amber-400 border border-amber-500/30'
-                        : 'bg-blue-600/15 text-blue-400 border border-blue-500/30'
+                        : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
                       : isBuffet
-                      ? 'text-amber-500/70 hover:text-amber-300 hover:bg-amber-900/10'
+                      ? 'text-amber-500/80 hover:text-amber-300 hover:bg-amber-900/10'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-[#141b2a]'
                   }`
                 }
               >
-                <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
-                {isBuffet && <span className="ml-auto text-[9px] font-mono text-amber-600 bg-amber-900/30 px-1 rounded">NEW</span>}
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate min-w-0">{item.label}</span>
+                {item.proOnly && !isPro ? (
+                  <Lock className="ml-auto w-3 h-3 text-slate-500 shrink-0" />
+                ) : isBuffet ? (
+                  <span className="ml-auto text-[9px] font-mono text-amber-400 bg-amber-900/30 px-1 rounded shrink-0">PRO</span>
+                ) : null}
               </NavLink>
             );
           })}
+          {isOwner && (
+            <NavLink
+              to="/admin"
+              title="Access & Visitor Logs"
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors min-w-0 ${
+                  isActive
+                    ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/35'
+                    : 'text-emerald-400/80 hover:text-emerald-300 hover:bg-emerald-950/20'
+                }`
+              }
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span className="truncate min-w-0">Access &amp; Logs</span>
+              <span className="ml-auto text-[9px] font-mono text-emerald-300 bg-emerald-950/60 px-1 rounded shrink-0">ADMIN</span>
+            </NavLink>
+          )}
         </nav>
 
         {/* System & Owner Info */}
@@ -151,6 +177,34 @@ export const Sidebar: React.FC = () => {
                 );
               })}
             </div>
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigate('/admin');
+                  setDrawerOpen(false);
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Owner Access &amp; Visitor Logs
+              </button>
+            )}
+
+            {!isPro && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  openLoginModal();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+              >
+                <Lock className="w-4 h-4" />
+                Sign in for Full Pro Access
+              </button>
+            )}
 
             <button
               type="button"

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { StockQuote, OHLCVBar, OptionsData, OptionContract } from '../types';
 import { PriceChart } from '../components/PriceChart';
 import { StatusBadge } from '../components/StatusBadge';
@@ -26,7 +27,8 @@ import {
   ChevronDown,
   ChevronUp,
   Target,
-  Share2
+  Share2,
+  Lock
 } from 'lucide-react';
 import { ShareModal } from '../components/ShareModal';
 import { getPublicShareUrl, triggerNativeShare } from '../utils/share';
@@ -46,6 +48,7 @@ const PERIOD_BUTTONS = [
 export const StockDetailPage: React.FC = () => {
   const { ticker = 'AAPL' } = useParams<{ ticker: string }>();
   const navigate = useNavigate();
+  const { isPro, openLoginModal } = useAuth();
 
   const [quote, setQuote] = useState<StockQuote | null>(null);
   const [history, setHistory] = useState<OHLCVBar[]>([]);
@@ -83,14 +86,22 @@ export const StockDetailPage: React.FC = () => {
       setQuote(quoteRes);
       setHistory(histRes);
 
-      api.getFinancials(ticker).then(setFinancials).catch(() => {});
-      api.getOptionsChain(ticker, 'all').then((data) => {
-        setOptions(data);
-        if (data.selected_expiration) setSelectedExp(data.selected_expiration);
-      }).catch(() => {});
-      api.getStockNews(ticker).then(setNews).catch(() => {});
-      api.getStockInsider(ticker).then(setInsiders).catch(() => {});
       api.getWatchlists().then(setWatchlists).catch(() => {});
+
+      if (isPro) {
+        api.getFinancials(ticker).then(setFinancials).catch(() => {});
+        api.getOptionsChain(ticker, 'all').then((data) => {
+          setOptions(data);
+          if (data.selected_expiration) setSelectedExp(data.selected_expiration);
+        }).catch(() => {});
+        api.getStockNews(ticker).then(setNews).catch(() => {});
+        api.getStockInsider(ticker).then(setInsiders).catch(() => {});
+      } else {
+        setFinancials(null);
+        setOptions(null);
+        setNews([]);
+        setInsiders([]);
+      }
     } catch (err) {
       console.error('Failed to load stock data', err);
     } finally {
@@ -100,7 +111,7 @@ export const StockDetailPage: React.FC = () => {
 
   useEffect(() => {
     loadStockData();
-  }, [ticker]);
+  }, [ticker, isPro]);
 
   const isDesktopInit = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
   const [dcfModel, setDcfModel] = useState<any>(null);
@@ -212,13 +223,21 @@ export const StockDetailPage: React.FC = () => {
     setErpOverride('');
     setKdOverride('');
     setDebtWeightOverride('');
+    if (!isPro) {
+      setDcfModel(null);
+      setDcfError(null);
+      setThesisData(null);
+      setThesisLoading(false);
+      setActiveTab('chart');
+      return;
+    }
     loadThreeStatementDcf(false, false);
     setThesisLoading(true);
     api.getFilingThesis(ticker)
       .then(setThesisData)
       .catch(() => setThesisData(null))
       .finally(() => setThesisLoading(false));
-  }, [ticker]);
+  }, [ticker, isPro]);
 
   const isIndiaTicker =
     ticker.toUpperCase().endsWith('.NS') ||
@@ -336,27 +355,38 @@ export const StockDetailPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5 text-xs font-mono text-slate-400">
-              <span>{quote?.exchange || 'NASDAQ'}</span>
-              <span>•</span>
-              <button
-                onClick={() => navigate(`/screener?sector=${encodeURIComponent(quote?.sector || '')}`)}
-                className="hover:text-blue-400 hover:underline"
-              >
-                {quote?.sector || '--'}
-              </button>
-              <span>•</span>
-              <span>{quote?.industry || '--'}</span>
-              {quote?.website && (
+              <span>{quote?.exchange || 'MARKET'}</span>
+              {isPro ? (
                 <>
                   <span>•</span>
-                  <a
-                    href={quote.website}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-400 hover:underline flex items-center gap-1"
+                  <button
+                    onClick={() => navigate(`/screener?sector=${encodeURIComponent(quote?.sector || '')}`)}
+                    className="hover:text-blue-400 hover:underline"
                   >
-                    Website <ExternalLink className="w-3 h-3" />
-                  </a>
+                    {quote?.sector || '--'}
+                  </button>
+                  <span>•</span>
+                  <span>{quote?.industry || '--'}</span>
+                  {quote?.website && (
+                    <>
+                      <span>•</span>
+                      <a
+                        href={quote.website}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-400 hover:underline flex items-center gap-1"
+                      >
+                        Website <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span>•</span>
+                  <span>{quote?.currency || activeCurrency}</span>
+                  <span>•</span>
+                  <span className="text-amber-300">BASE PUBLIC PREVIEW</span>
                 </>
               )}
             </div>
@@ -410,7 +440,8 @@ export const StockDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Fundamental Ribbon */}
+        {/* Quick Fundamental Ribbon (Pro Only) OR Base Preview Strip */}
+        {isPro ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-x-4 gap-y-4 mt-5 pt-4 border-t border-[#1a2233] text-xs font-mono">
           <div className="space-y-1">
             <div className="text-[10px] text-slate-500">MKT CAP</div>
@@ -448,10 +479,25 @@ export const StockDetailPage: React.FC = () => {
             <div className="font-semibold text-slate-200">{quote?.dividend_ttm || '--'}</div>
           </div>
         </div>
+        ) : (
+        <div className="mt-4 pt-3.5 border-t border-[#1a2233] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="font-mono text-slate-400">
+            <span className="text-amber-300 font-bold">BASE TIER QUOTE</span> · Showing price, daily change &amp; historical price chart only.
+          </div>
+          <button
+            type="button"
+            onClick={openLoginModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            Sign in for full access
+          </button>
+        </div>
+        )}
       </div>
 
-      {/* Phase 5: Top Executive Research Summary Card (Quality, Health, Moat, Valuation Range, Research Quality Score) */}
-      {dcfLoading && !dcfModel ? (
+      {/* Phase 5: Top Executive Research Summary Card (Pro Only) */}
+      {!isPro ? null : dcfLoading && !dcfModel ? (
         <div className="bg-[#111622] border border-[#1f293d] rounded-lg px-4 py-3 text-xs font-mono text-slate-400 flex items-center gap-2">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-400 shrink-0" />
           <span>Loading Executive Research Summary (Quality, Health, Moat, Valuation Range &amp; Research Quality Score)...</span>
@@ -624,6 +670,7 @@ export const StockDetailPage: React.FC = () => {
       ) : null}
 
       {/* Navigation Tabs */}
+      {isPro ? (
       <div className="flex border-b border-[#1f293d] gap-2 overflow-x-auto pb-1 font-mono text-xs">
         {[
           { id: 'chart', label: 'Price Chart', icon: BarChart },
@@ -639,9 +686,9 @@ export const StockDetailPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-t font-semibold transition-colors border-b-2 ${
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-t font-semibold transition-colors border-b-2 whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'border-blue-500 text-blue-400 bg-[#111622]'
+                  ? 'border-amber-500 text-amber-400 bg-[#111622]'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -651,6 +698,21 @@ export const StockDetailPage: React.FC = () => {
           );
         })}
       </div>
+      ) : (
+      <div className="bg-[#0f141e] border border-amber-500/30 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-mono text-slate-300">
+          Pro tabs (Fundamentals, 3-Statement DCF, Buffett Quality Layers, Financials, Options GEX &amp; Insiders) are locked in Base tier.
+        </span>
+        <button
+          type="button"
+          onClick={openLoginModal}
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+        >
+          <Lock className="w-3 h-3" />
+          Sign in for full access
+        </button>
+      </div>
+      )}
 
       {/* TAB 1: PRICE CHART */}
       {activeTab === 'chart' && (
@@ -1209,15 +1271,15 @@ export const StockDetailPage: React.FC = () => {
                     </div>
 
                     <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full text-left text-[10px]">
-                        <thead className="bg-[#0c101a] text-slate-500 border-b border-[#161f30] uppercase">
+                      <table className="w-full text-left text-[10px] font-mono tabular-nums">
+                        <thead className="bg-[#0c101a] text-slate-500 border-b border-[#161f30] font-sans uppercase">
                           <tr>
-                            <th className="py-1.5 px-2">Scenario</th>
-                            <th className="py-1.5 px-2 text-right">5Y CAGR</th>
-                            <th className="py-1.5 px-2 text-right">Yr5 EBITDA%</th>
-                            <th className="py-1.5 px-2 text-right">WACC / g / Exit</th>
-                            <th className="py-1.5 px-2 text-right">Blended IV</th>
-                            <th className="py-1.5 px-2 text-right">vs Price</th>
+                            <th className="py-1.5 px-2 text-left whitespace-nowrap">Scenario</th>
+                            <th className="py-1.5 px-2 text-right whitespace-nowrap">5Y CAGR</th>
+                            <th className="py-1.5 px-2 text-right whitespace-nowrap">Yr5 EBITDA%</th>
+                            <th className="py-1.5 px-2 text-right whitespace-nowrap">WACC / g / Exit</th>
+                            <th className="py-1.5 px-2 text-right whitespace-nowrap">Blended IV</th>
+                            <th className="py-1.5 px-2 text-right whitespace-nowrap">vs Price</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#161f30]">
@@ -1320,12 +1382,12 @@ export const StockDetailPage: React.FC = () => {
                         ))}
                       </div>
                       <div className="hidden md:block overflow-x-auto">
-                        <table className="w-full text-center text-[10px]">
-                          <thead className="bg-[#0c101a] text-slate-400 border-b border-[#1f293d]">
+                        <table className="w-full text-right text-[10px] font-mono tabular-nums">
+                          <thead className="bg-[#0c101a] text-slate-400 border-b border-[#1f293d] font-sans">
                             <tr>
-                              <th className="py-1.5 px-2 text-left">WACC \ Term g</th>
+                              <th className="py-1.5 px-2 text-left whitespace-nowrap">WACC \ Term g</th>
                               {(dcfModel.sensitivity_grid.term_g_values_pct || []).map((g: number) => (
-                                <th key={g} className="py-1.5 px-2">{g}%</th>
+                                <th key={g} className="py-1.5 px-2 text-right whitespace-nowrap">{g}%</th>
                               ))}
                             </tr>
                           </thead>
@@ -1639,11 +1701,11 @@ export const StockDetailPage: React.FC = () => {
                         <div className="text-[10px] text-sky-400 font-bold uppercase tracking-wider mb-2">
                           5-Step Intrinsic Value Walk (Arithmetic &amp; Sources)
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5 min-w-0">
                           {(dcfModel.valuation_methodology.steps || []).map((st: any) => (
                             <div
                               key={st.step}
-                              className="bg-[#0d1220] border border-[#1f293d] rounded-md p-2.5 flex flex-col justify-between gap-2"
+                              className="bg-[#0d1220] border border-[#1f293d] rounded-md p-2.5 flex flex-col justify-between gap-2 min-w-0 break-words"
                             >
                               <div className="space-y-1">
                                 <div className="flex items-center justify-between gap-1">
@@ -1696,20 +1758,20 @@ export const StockDetailPage: React.FC = () => {
                             ))}
                           </div>
                           <div className="hidden md:block overflow-x-auto">
-                            <table className="w-full text-left text-[10px]">
-                              <thead className="bg-[#0b0f19] text-slate-500 border-b border-[#161f30] uppercase">
+                            <table className="w-full text-left text-[10px] font-mono">
+                              <thead className="bg-[#0b0f19] text-slate-500 border-b border-[#161f30] font-sans uppercase">
                                 <tr>
-                                  <th className="py-1.5 px-2.5">Parameter</th>
-                                  <th className="py-1.5 px-2.5">Value Used</th>
-                                  <th className="py-1.5 px-2.5">Rule / Methodology &amp; Source</th>
-                                  <th className="py-1.5 px-2.5 text-center">Tag</th>
+                                  <th className="py-1.5 px-2.5 text-left whitespace-nowrap">Parameter</th>
+                                  <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Value Used</th>
+                                  <th className="py-1.5 px-2.5 text-left whitespace-nowrap">Rule / Methodology &amp; Source</th>
+                                  <th className="py-1.5 px-2.5 text-center whitespace-nowrap">Tag</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#161f30]">
                                 {(dcfModel.valuation_methodology.assumptions || []).map((a: any, idx: number) => (
                                   <tr key={idx} className="hover:bg-[#131a29]">
-                                    <td className="py-1.5 px-2.5 font-semibold text-slate-200">{a.parameter}</td>
-                                    <td className="py-1.5 px-2.5 text-amber-300 font-semibold whitespace-nowrap">{a.value}</td>
+                                    <td className="py-1.5 px-2.5 font-sans font-semibold text-slate-200">{a.parameter}</td>
+                                    <td className="py-1.5 px-2.5 text-right text-amber-300 font-semibold whitespace-nowrap tabular-nums">{a.value}</td>
                                     <td className="py-1.5 px-2.5 text-slate-400">
                                       <div>{a.rule_or_source}</div>
                                       {a.data_source && <div className="text-[9px] text-cyan-300/80 mt-0.5">Src: {a.data_source}</div>}
@@ -1768,20 +1830,20 @@ export const StockDetailPage: React.FC = () => {
                             ))}
                           </div>
                           <div className="hidden md:block overflow-x-auto">
-                            <table className="w-full text-left text-[10px]">
-                              <thead className="bg-[#0b0f19] text-slate-500 border-b border-[#161f30] uppercase">
+                            <table className="w-full text-left text-[10px] font-mono">
+                              <thead className="bg-[#0b0f19] text-slate-500 border-b border-[#161f30] font-sans uppercase">
                                 <tr>
-                                  <th className="py-1.5 px-2.5">Input &amp; Type</th>
-                                  <th className="py-1.5 px-2.5">Value &amp; Units</th>
-                                  <th className="py-1.5 px-2.5">Source, Tag, CIK &amp; Adjustments</th>
-                                  <th className="py-1.5 px-2.5 text-right">Period / Filed / Accn</th>
+                                  <th className="py-1.5 px-2.5 text-left whitespace-nowrap">Input &amp; Type</th>
+                                  <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Value &amp; Units</th>
+                                  <th className="py-1.5 px-2.5 text-left whitespace-nowrap">Source, Tag, CIK &amp; Adjustments</th>
+                                  <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Period / Filed / Accn</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#161f30]">
                                 {(dcfModel.valuation_methodology.data_sources || []).map((ds: any, idx: number) => (
                                   <tr key={idx} className="hover:bg-[#131a29]">
                                     <td className="py-1.5 px-2.5">
-                                      <div className="font-semibold text-slate-200">{ds.input}</div>
+                                      <div className="font-sans font-semibold text-slate-200">{ds.input}</div>
                                       <span className={`inline-block mt-0.5 px-1 py-0.2 rounded text-[8px] font-bold border ${
                                         ds.type_tag === 'REPORTED'
                                           ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30'
@@ -1794,18 +1856,18 @@ export const StockDetailPage: React.FC = () => {
                                         {ds.type_tag || 'REPORTED'}
                                       </span>
                                     </td>
-                                    <td className="py-1.5 px-2.5">
+                                    <td className="py-1.5 px-2.5 text-right tabular-nums whitespace-nowrap">
                                       <div className="text-emerald-300 font-semibold">{ds.value}</div>
                                       <div className="text-[9px] text-slate-500">{ds.currency || activeCurrency} · {ds.units || 'exact'}</div>
                                     </td>
-                                    <td className="py-1.5 px-2.5 text-slate-400">
-                                      <div>{ds.source}</div>
-                                      <div className="text-[9px] text-cyan-300/90 mt-0.5">{ds.xbrl_tag || ds.tag_or_series}</div>
+                                    <td className="py-1.5 px-2.5 text-slate-400 max-w-[260px]">
+                                      <div className="truncate" title={ds.source}>{ds.source}</div>
+                                      <div className="text-[9px] text-cyan-300/90 mt-0.5 truncate" title={ds.xbrl_tag || ds.tag_or_series}>{ds.xbrl_tag || ds.tag_or_series}</div>
                                       {ds.adjustments && ds.adjustments !== 'None' && (
-                                        <div className="text-[9px] text-amber-300/80 mt-0.5">Adj: {ds.adjustments}</div>
+                                        <div className="text-[9px] text-amber-300/80 mt-0.5 break-words">Adj: {ds.adjustments}</div>
                                       )}
                                     </td>
-                                    <td className="py-1.5 px-2.5 text-right text-slate-400 whitespace-nowrap">
+                                    <td className="py-1.5 px-2.5 text-right text-slate-400 whitespace-nowrap tabular-nums">
                                       <div className="text-slate-200">{ds.reporting_period || '--'}</div>
                                       <div className="text-[9px] text-slate-500">Filed: {ds.filing_date || ds.as_of || '--'}</div>
                                       <div className="text-[9px] text-slate-500">{ds.accession_number || 'N/A'}</div>
@@ -1823,11 +1885,11 @@ export const StockDetailPage: React.FC = () => {
               )}
 
               {/* Dual Terminal Value Bridge, WACC Build-up, and Historical Drivers */}
-              <div className={`grid grid-cols-1 ${includeDcf ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-5`}>
+              <div className={`grid grid-cols-1 ${includeDcf ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-5 min-w-0`}>
                 {/* EV -> Equity Bridge & Dual Terminal Cross-Check */}
                 {includeDcf && (
-                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2">
-                    <h3 className="font-bold text-amber-400 uppercase border-b border-[#1a2233] pb-2">
+                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2 min-w-0 overflow-hidden">
+                    <h3 className="font-bold text-amber-400 font-sans uppercase border-b border-[#1a2233] pb-2">
                       Dual Terminal Value &amp; EV Bridge
                     </h3>
                     {[
@@ -1840,17 +1902,17 @@ export const StockDetailPage: React.FC = () => {
                       ['(-) Total Debt & Minority', `${formatLarge(dcfModel.dcf_valuation?.total_debt)} / ${formatLarge(dcfModel.dcf_valuation?.minority_interest)}`],
                       ['Diluted Shares', dcfModel.diluted_shares ? `${(dcfModel.diluted_shares / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })}M` : '--'],
                     ].map(([lbl, val]) => (
-                      <div key={lbl} className="flex justify-between py-1 border-b border-[#161f30] last:border-0">
-                        <span className="text-slate-400">{lbl}</span>
-                        <span className="text-slate-200 font-semibold">{val}</span>
+                      <div key={lbl} className="flex items-start justify-between gap-2 py-1 border-b border-[#161f30] last:border-0 min-w-0">
+                        <span className="text-slate-400 font-sans min-w-0 break-words">{lbl}</span>
+                        <span className="text-slate-200 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">{val}</span>
                       </div>
                     ))}
                   </div>
                 )}
 
                 {/* Market-Specific WACC Build & Historical Drivers */}
-                <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2">
-                  <h3 className="font-bold text-sky-400 uppercase border-b border-[#1a2233] pb-2">
+                <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2 min-w-0 overflow-hidden">
+                  <h3 className="font-bold text-sky-400 font-sans uppercase border-b border-[#1a2233] pb-2">
                     WACC Inputs &amp; 5Y Working Capital Drivers
                   </h3>
                   {[
@@ -1863,38 +1925,38 @@ export const StockDetailPage: React.FC = () => {
                     ['Rev / NI CAGR (5Y)', `${dcfModel.historical_baseline?.revenue_cagr_5y_pct ?? '--'}% / ${dcfModel.historical_baseline?.net_income_cagr_5y_pct ?? '--'}%`],
                     ['Debt-to-Equity / Int. Cov', `${dcfModel.historical_baseline?.debt_to_equity ?? '--'} / ${dcfModel.historical_baseline?.interest_coverage ?? '--'}x`],
                   ].map(([lbl, val]) => (
-                    <div key={lbl} className="flex justify-between py-1 border-b border-[#161f30] last:border-0">
-                      <span className="text-slate-400">{lbl}</span>
-                      <span className="text-slate-200 font-semibold">{val}</span>
+                    <div key={lbl} className="flex items-start justify-between gap-2 py-1 border-b border-[#161f30] last:border-0 min-w-0">
+                      <span className="text-slate-400 font-sans min-w-0 break-words">{lbl}</span>
+                      <span className="text-slate-200 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">{val}</span>
                     </div>
                   ))}
                 </div>
 
                 {/* Market Cap Segment, Valuation Comparison & Heuristic Moat Evidence */}
-                <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5">
-                  <div className="flex items-center justify-between border-b border-[#1a2233] pb-2 gap-2">
-                    <h3 className="font-bold text-emerald-400 uppercase">
+                <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5 min-w-0 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between border-b border-[#1a2233] pb-2 gap-2 min-w-0">
+                    <h3 className="font-bold text-emerald-400 font-sans uppercase truncate">
                       Segment, Valuation &amp; Economic Moat
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/30">
+                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/30 shrink-0">
                       HEURISTIC
                     </span>
                   </div>
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between py-1 border-b border-[#161f30]">
-                      <span className="text-slate-400">Market Cap Segment</span>
-                      <span className="text-blue-300 font-semibold">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-start justify-between gap-2 py-1 border-b border-[#161f30] min-w-0">
+                      <span className="text-slate-400 font-sans shrink-0">Market Cap Segment</span>
+                      <span className="text-blue-300 font-semibold text-right min-w-0 break-words">
                         {dcfModel.buffet_layers?.market_cap_segment?.label || 'N/A'}
                       </span>
                     </div>
                     {dcfModel.buffet_layers?.market_cap_segment?.basis && (
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-[10px] text-slate-500 break-words">
                         {dcfModel.buffet_layers.market_cap_segment.basis}
                       </div>
                     )}
-                    <div className="flex justify-between items-center py-1 border-b border-[#161f30]">
-                      <span className="text-slate-400">Price vs Base IV</span>
-                      <span className={`font-bold ${
+                    <div className="flex items-start justify-between gap-2 py-1 border-b border-[#161f30] min-w-0">
+                      <span className="text-slate-400 font-sans shrink-0">Price vs Base IV</span>
+                      <span className={`font-bold text-right min-w-0 break-words ${
                         dcfModel.buffet_layers?.valuation?.verdict === 'UNDERVALUED'
                           ? 'text-emerald-400'
                           : dcfModel.buffet_layers?.valuation?.verdict === 'FAIRLY VALUED'
@@ -1906,25 +1968,28 @@ export const StockDetailPage: React.FC = () => {
                         {dcfModel.buffet_layers?.valuation?.label || 'N/A'}
                       </span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-[#161f30]">
-                      <span className="text-slate-400">Heuristic Moat Type</span>
-                      <span className="text-amber-300 font-semibold">
+                    <div className="flex items-start justify-between gap-2 py-1 border-b border-[#161f30] min-w-0">
+                      <span className="text-slate-400 font-sans shrink-0">Heuristic Moat Type</span>
+                      <span
+                        className="text-amber-300 font-semibold text-right min-w-0 break-words"
+                        title={`${(dcfModel.buffet_layers?.moat_assessment?.moat_types || [dcfModel.buffet_layers?.layer2?.moat_type || 'None']).join(' · ')} (${dcfModel.moat_analysis?.moat_score ?? 0}/10)`}
+                      >
                         {(dcfModel.buffet_layers?.moat_assessment?.moat_types || [dcfModel.buffet_layers?.layer2?.moat_type || 'None']).join(' · ')} ({dcfModel.moat_analysis?.moat_score ?? 0}/10)
                       </span>
                     </div>
                   </div>
                   {dcfModel.buffet_layers?.layer2?.moat_reason && (
-                    <div className="text-[10px] text-slate-300">{dcfModel.buffet_layers.layer2.moat_reason}</div>
+                    <div className="text-[10px] text-slate-300 break-words">{dcfModel.buffet_layers.layer2.moat_reason}</div>
                   )}
                   {dcfModel.buffet_layers?.moat_assessment?.evidence && (
-                    <div className="bg-[#0d1220] border border-[#1f293d] rounded p-2 text-[10px] space-y-1">
+                    <div className="bg-[#0d1220] border border-[#1f293d] rounded p-2 text-[10px] space-y-1 min-w-0">
                       <div className="text-[9px] font-bold text-slate-400 uppercase">Quantitative Moat Evidence</div>
-                      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-300">
-                        <div>ROIC Trend: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.roic_trend}</strong></div>
-                        <div>GM 5Y Std: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.gross_margin_std_5y_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.gross_margin_std_5y_pct}%` : 'N/A'}</strong></div>
-                        <div>R&amp;D Intensity: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.rd_intensity_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.rd_intensity_pct}%` : 'N/A'}</strong></div>
-                        <div>Reinvestment: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.reinvestment_rate_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.reinvestment_rate_pct}%` : 'N/A'}</strong></div>
-                        <div className="col-span-2">5Y FCF Conversion: <strong className="text-emerald-300">{dcfModel.buffet_layers.moat_assessment.evidence.fcf_conversion_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.fcf_conversion_pct}%` : 'N/A'}</strong></div>
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-300 min-w-0">
+                        <div className="min-w-0 truncate">ROIC Trend: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.roic_trend}</strong></div>
+                        <div className="min-w-0 truncate">GM 5Y Std: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.gross_margin_std_5y_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.gross_margin_std_5y_pct}%` : 'N/A'}</strong></div>
+                        <div className="min-w-0 truncate">R&amp;D Intensity: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.rd_intensity_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.rd_intensity_pct}%` : 'N/A'}</strong></div>
+                        <div className="min-w-0 truncate">Reinvestment: <strong className="text-slate-100">{dcfModel.buffet_layers.moat_assessment.evidence.reinvestment_rate_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.reinvestment_rate_pct}%` : 'N/A'}</strong></div>
+                        <div className="col-span-2 min-w-0 truncate">5Y FCF Conversion: <strong className="text-emerald-300">{dcfModel.buffet_layers.moat_assessment.evidence.fcf_conversion_pct != null ? `${dcfModel.buffet_layers.moat_assessment.evidence.fcf_conversion_pct}%` : 'N/A'}</strong></div>
                       </div>
                       <button
                         type="button"
@@ -2006,14 +2071,15 @@ export const StockDetailPage: React.FC = () => {
 
               {/* Phase 3: Buffett-Style Quality Screen Layers (Failed Criteria Summary + Layer 1 / 2 / 3) */}
               {dcfModel.buffet_layers && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
                   {/* Layer 1: Hard Filters */}
-                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#1a2233] pb-2">
-                      <h3 className="font-bold text-blue-400 uppercase flex items-center gap-1.5">
-                        <Shield className="w-4 h-4" /> Quality Screen: Hard Filters
+                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5 min-w-0 overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a2233] pb-2 min-w-0">
+                      <h3 className="font-bold text-blue-400 font-sans uppercase flex items-center gap-1.5 min-w-0">
+                        <Shield className="w-4 h-4 shrink-0" />
+                        <span className="truncate">Quality Screen: Hard Filters</span>
                       </h3>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 whitespace-nowrap tabular-nums ${
                         dcfModel.buffet_layers.layer1?.status === 'PASS'
                           ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                           : dcfModel.buffet_layers.layer1?.status === 'FAIL'
@@ -2024,7 +2090,7 @@ export const StockDetailPage: React.FC = () => {
                       </span>
                     </div>
                     {dcfModel.buffet_layers.layer1?.failed_summary && (
-                      <div className={`rounded p-2 text-[10px] border ${
+                      <div className={`rounded p-2 text-[10px] border break-words ${
                         dcfModel.buffet_layers.layer1.failed_summary.failed_count > 0
                           ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
                           : dcfModel.buffet_layers.layer1.failed_summary.na_blocking_count > 0
@@ -2039,25 +2105,25 @@ export const StockDetailPage: React.FC = () => {
                     )}
                     <div className="divide-y divide-[#161f30]">
                       {(dcfModel.buffet_layers.layer1?.checks || []).map((c: any) => (
-                        <div key={c.key} className="py-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-slate-200 font-medium">
-                                {c.label}{' '}
-                                <span className="text-[8px] px-1 rounded bg-[#161f30] text-slate-500 border border-[#243049]">
+                        <div key={c.key} className="py-1.5 min-w-0">
+                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            <div className="min-w-0 flex-1 break-words">
+                              <div className="text-slate-200 font-sans font-medium flex items-center gap-1.5 flex-wrap">
+                                <span>{c.label}</span>
+                                <span className="text-[8px] font-mono px-1 rounded bg-[#161f30] text-slate-500 border border-[#243049] shrink-0">
                                   {c.tag}
                                 </span>
                               </div>
-                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5">{c.note}</div>}
+                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5 break-words">{c.note}</div>}
                             </div>
-                            <div className="text-right shrink-0 flex items-center gap-2">
-                              <div>
-                                <div className="text-slate-100 font-semibold">{c.display}</div>
+                            <div className="text-right shrink-0 max-w-[54%] min-w-0 flex items-start justify-end gap-1.5">
+                              <div className="min-w-0 text-right tabular-nums">
+                                <div className="text-slate-100 font-semibold truncate max-w-[130px] sm:max-w-[165px]" title={c.display}>{c.display}</div>
                                 {c.threshold && c.threshold !== '-' && (
-                                  <div className="text-[9px] text-slate-500">vs {c.threshold}</div>
+                                  <div className="text-[9px] text-slate-500 truncate max-w-[130px] sm:max-w-[165px]" title={`vs ${c.threshold}`}>vs {c.threshold}</div>
                                 )}
                               </div>
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border shrink-0 whitespace-nowrap ${
                                 c.status === 'PASS'
                                   ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                                   : c.status === 'FAIL'
@@ -2074,18 +2140,19 @@ export const StockDetailPage: React.FC = () => {
                   </div>
 
                   {/* Layer 2: Quality Scorecard */}
-                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#1a2233] pb-2">
-                      <h3 className="font-bold text-amber-400 uppercase flex items-center gap-1.5">
-                        <Layers className="w-4 h-4" /> Layer 2: Scorecard
+                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5 min-w-0 overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a2233] pb-2 min-w-0">
+                      <h3 className="font-bold text-amber-400 font-sans uppercase flex items-center gap-1.5 min-w-0">
+                        <Layers className="w-4 h-4 shrink-0" />
+                        <span className="truncate">Layer 2: Scorecard</span>
                       </h3>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {dcfModel.buffet_layers.layer2?.gated_by_layer1 && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 whitespace-nowrap">
                             Gated by L1
                           </span>
                         )}
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                           dcfModel.buffet_layers.layer2?.status === 'PASS'
                             ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                             : dcfModel.buffet_layers.layer2?.status === 'FAIL'
@@ -2098,18 +2165,18 @@ export const StockDetailPage: React.FC = () => {
                     </div>
                     <div className="divide-y divide-[#161f30]">
                       {(dcfModel.buffet_layers.layer2?.checks || []).map((c: any) => (
-                        <div key={c.key} className="py-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-slate-200 font-medium">{c.label}</div>
-                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5">{c.note}</div>}
+                        <div key={c.key} className="py-1.5 min-w-0">
+                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            <div className="min-w-0 flex-1 break-words">
+                              <div className="text-slate-200 font-sans font-medium">{c.label}</div>
+                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5 break-words">{c.note}</div>}
                             </div>
-                            <div className="text-right shrink-0 flex items-center gap-2">
-                              <div>
-                                <div className="text-slate-100 font-semibold">{c.display}</div>
-                                <div className="text-[9px] text-slate-500">vs {c.threshold}</div>
+                            <div className="text-right shrink-0 max-w-[54%] min-w-0 flex items-start justify-end gap-1.5">
+                              <div className="min-w-0 text-right tabular-nums">
+                                <div className="text-slate-100 font-semibold truncate max-w-[130px] sm:max-w-[165px]" title={c.display}>{c.display}</div>
+                                <div className="text-[9px] text-slate-500 truncate max-w-[130px] sm:max-w-[165px]" title={`vs ${c.threshold}`}>vs {c.threshold}</div>
                               </div>
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border shrink-0 whitespace-nowrap ${
                                 c.status === 'PASS'
                                   ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                                   : c.status === 'FAIL'
@@ -2124,14 +2191,14 @@ export const StockDetailPage: React.FC = () => {
                       ))}
                     </div>
                     {dcfModel.buffet_layers.layer2?.technicals && (
-                      <div className="pt-2 border-t border-[#1a2233] text-[10px] text-slate-400 space-y-1">
+                      <div className="pt-2 border-t border-[#1a2233] text-[10px] text-slate-400 space-y-1 break-words min-w-0">
                         <div className="text-slate-300 font-bold">Technical Context ({dcfModel.buffet_layers.layer2.technicals.as_of})</div>
-                        <div>
+                        <div className="tabular-nums">
                           RSI(14): {dcfModel.buffet_layers.layer2.technicals.rsi14 ?? '--'} ({dcfModel.buffet_layers.layer2.technicals.label}) ·
                           MACD: {dcfModel.buffet_layers.layer2.technicals.macd_state ?? '--'} ·
                           Vol: {dcfModel.buffet_layers.layer2.technicals.volume_trend}
                         </div>
-                        <div>
+                        <div className="tabular-nums">
                           DMAs: 20D {curSym}{dcfModel.buffet_layers.layer2.technicals.sma20 ?? '--'} · 50D {curSym}{dcfModel.buffet_layers.layer2.technicals.sma50 ?? '--'} · 200D {curSym}{dcfModel.buffet_layers.layer2.technicals.sma200 ?? '--'}
                         </div>
                       </div>
@@ -2139,18 +2206,19 @@ export const StockDetailPage: React.FC = () => {
                   </div>
 
                   {/* Layer 3: Entry & Exit Signals */}
-                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#1a2233] pb-2">
-                      <h3 className="font-bold text-emerald-400 uppercase flex items-center gap-1.5">
-                        <Target className="w-4 h-4" /> Layer 3: Entry &amp; Exit
+                  <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-2.5 min-w-0 overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a2233] pb-2 min-w-0">
+                      <h3 className="font-bold text-emerald-400 font-sans uppercase flex items-center gap-1.5 min-w-0">
+                        <Target className="w-4 h-4 shrink-0" />
+                        <span className="truncate">Layer 3: Entry &amp; Exit</span>
                       </h3>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {dcfModel.buffet_layers.layer3?.gated_by_layer2 && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 whitespace-nowrap">
                             Gated by L2
                           </span>
                         )}
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                           dcfModel.buffet_layers.layer3?.status === 'PASS'
                             ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                             : dcfModel.buffet_layers.layer3?.status === 'FAIL'
@@ -2163,18 +2231,18 @@ export const StockDetailPage: React.FC = () => {
                     </div>
                     <div className="divide-y divide-[#161f30]">
                       {(dcfModel.buffet_layers.layer3?.checks || []).map((c: any) => (
-                        <div key={c.key} className="py-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-slate-200 font-medium">{c.label}</div>
-                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5">{c.note}</div>}
+                        <div key={c.key} className="py-1.5 min-w-0">
+                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            <div className="min-w-0 flex-1 break-words">
+                              <div className="text-slate-200 font-sans font-medium">{c.label}</div>
+                              {c.note && <div className="text-[10px] text-slate-500 mt-0.5 break-words">{c.note}</div>}
                             </div>
-                            <div className="text-right shrink-0 flex items-center gap-2">
-                              <div>
-                                <div className="text-slate-100 font-semibold">{c.display}</div>
-                                <div className="text-[9px] text-slate-500">vs {c.threshold}</div>
+                            <div className="text-right shrink-0 max-w-[54%] min-w-0 flex items-start justify-end gap-1.5">
+                              <div className="min-w-0 text-right tabular-nums">
+                                <div className="text-slate-100 font-semibold truncate max-w-[130px] sm:max-w-[165px]" title={c.display}>{c.display}</div>
+                                <div className="text-[9px] text-slate-500 truncate max-w-[130px] sm:max-w-[165px]" title={`vs ${c.threshold}`}>vs {c.threshold}</div>
                               </div>
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border shrink-0 whitespace-nowrap ${
                                 c.status === 'PASS'
                                   ? 'bg-emerald-900/40 text-emerald-400 border-emerald-500/30'
                                   : c.status === 'FAIL'
@@ -2189,25 +2257,25 @@ export const StockDetailPage: React.FC = () => {
                       ))}
                     </div>
                     {dcfModel.buffet_layers.layer3?.levels?.available ? (
-                      <div className="pt-2 border-t border-[#1a2233] space-y-1 text-[10px]">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Entry Ref / Buy Zone Max</span>
-                          <span className="text-slate-100 font-semibold">
+                      <div className="pt-2 border-t border-[#1a2233] space-y-1 text-[10px] min-w-0">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <span className="text-slate-400 font-sans min-w-0">Entry Ref / Buy Zone Max</span>
+                          <span className="text-slate-100 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">
                             {curSym}{dcfModel.buffet_layers.layer3.levels.entry_reference} / {curSym}{dcfModel.buffet_layers.layer3.levels.buy_zone_max}
                           </span>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Stop-Loss ({dcfModel.buffet_layers.layer3.levels.stop_method})</span>
-                          <span className="text-rose-300 font-semibold">{curSym}{dcfModel.buffet_layers.layer3.levels.stop_loss}</span>
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <span className="text-slate-400 font-sans min-w-0 truncate" title={`Stop-Loss (${dcfModel.buffet_layers.layer3.levels.stop_method})`}>Stop-Loss ({dcfModel.buffet_layers.layer3.levels.stop_method})</span>
+                          <span className="text-rose-300 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">{curSym}{dcfModel.buffet_layers.layer3.levels.stop_loss}</span>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Target 1 (0.85x) / Target 2 (1.0x)</span>
-                          <span className="text-emerald-300 font-semibold">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <span className="text-slate-400 font-sans min-w-0">Target 1 (0.85x) / Target 2 (1.0x)</span>
+                          <span className="text-emerald-300 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">
                             {curSym}{dcfModel.buffet_layers.layer3.levels.target_1} / {curSym}{dcfModel.buffet_layers.layer3.levels.target_2}
                             {dcfModel.buffet_layers.layer3.levels.risk_reward_t1 ? ` (R:R ${dcfModel.buffet_layers.layer3.levels.risk_reward_t1})` : ''}
                           </span>
                         </div>
-                        <div className="text-[9px] text-slate-500 pt-1">
+                        <div className="text-[9px] text-slate-500 pt-1 break-words">
                           {dcfModel.buffet_layers.layer3.levels.formulas?.exit}
                         </div>
                       </div>
@@ -2475,21 +2543,21 @@ export const StockDetailPage: React.FC = () => {
                   ))}
                 </div>
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead className="bg-[#14152d] border-b border-amber-500/25 text-[10px] text-amber-200/80 uppercase">
+                  <table className="w-full text-left font-mono tabular-nums">
+                    <thead className="bg-[#14152d] border-b border-amber-500/25 text-[10px] font-sans text-amber-200/80 uppercase">
                       <tr>
-                        <th className="py-2 px-3">Est. Year</th>
-                        <th className="py-2 px-3 text-right">Growth</th>
-                        <th className="py-2 px-3 text-right">Revenue</th>
-                        <th className="py-2 px-3 text-right">EBITDA (%)</th>
-                        <th className="py-2 px-3 text-right">EBIT</th>
-                        <th className="py-2 px-3 text-right">NOPAT</th>
-                        <th className="py-2 px-3 text-right">D&amp;A</th>
-                        <th className="py-2 px-3 text-right">Maint. CapEx</th>
-                        <th className="py-2 px-3 text-right">Growth CapEx</th>
-                        <th className="py-2 px-3 text-right">ΔNWC</th>
-                        <th className="py-2 px-3 text-right text-emerald-300">Unlev. FCF</th>
-                        <th className="py-2 px-3 text-right text-amber-300">PV(UFCF)</th>
+                        <th className="py-2 px-3 text-left whitespace-nowrap">Est. Year</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Growth</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Revenue</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">EBITDA (%)</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">EBIT</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">NOPAT</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">D&amp;A</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Maint. CapEx</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Growth CapEx</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">ΔNWC</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap text-emerald-300">Unlev. FCF</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap text-amber-300">PV(UFCF)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#222446]">
@@ -2594,21 +2662,21 @@ export const StockDetailPage: React.FC = () => {
                   })}
                 </div>
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase">
+                  <table className="w-full text-left font-mono tabular-nums">
+                    <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] font-sans text-slate-400 uppercase">
                       <tr>
-                        <th className="py-2 px-3">FY</th>
-                        <th className="py-2 px-3">Filed</th>
-                        <th className="py-2 px-3 text-right">Revenue</th>
-                        <th className="py-2 px-3 text-right">EBIT</th>
-                        <th className="py-2 px-3 text-right">Net Inc</th>
-                        <th className="py-2 px-3 text-right">Assets</th>
-                        <th className="py-2 px-3 text-right">Equity</th>
-                        <th className="py-2 px-3 text-right">OCF</th>
-                        <th className="py-2 px-3 text-right">CapEx</th>
-                        <th className="py-2 px-3 text-right">FCF</th>
-                        <th className="py-2 px-3 text-right">ROIC%</th>
-                        <th className="py-2 px-3 text-center">Reconciliation</th>
+                        <th className="py-2 px-3 text-left whitespace-nowrap">FY</th>
+                        <th className="py-2 px-3 text-left whitespace-nowrap">Filed</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Revenue</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">EBIT</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Net Inc</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Assets</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Equity</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">OCF</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">CapEx</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">FCF</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">ROIC%</th>
+                        <th className="py-2 px-3 text-center whitespace-nowrap">Reconciliation</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#161f30]">
@@ -2969,15 +3037,15 @@ export const StockDetailPage: React.FC = () => {
               })}
             </div>
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left">
-              <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase">
+              <table className="w-full text-left font-mono tabular-nums">
+              <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] font-sans text-slate-400 uppercase">
                 <tr>
-                  <th className="py-2 px-2 text-right">Call OI</th>
-                  <th className="py-2 px-2 text-right">Call GEX</th>
-                  <th className="py-2 px-2 text-center bg-[#151d2e] font-bold text-blue-400">STRIKE</th>
-                  <th className="py-2 px-2 text-left">Put GEX</th>
-                  <th className="py-2 px-2 text-left">Put OI</th>
-                  <th className="py-2 px-2 text-right font-bold">Net GEX</th>
+                  <th className="py-2 px-2 text-right whitespace-nowrap">Call OI</th>
+                  <th className="py-2 px-2 text-right whitespace-nowrap">Call GEX</th>
+                  <th className="py-2 px-2 text-right bg-[#151d2e] font-bold text-blue-400 whitespace-nowrap">STRIKE</th>
+                  <th className="py-2 px-2 text-right whitespace-nowrap">Put GEX</th>
+                  <th className="py-2 px-2 text-right whitespace-nowrap">Put OI</th>
+                  <th className="py-2 px-2 text-right font-bold whitespace-nowrap">Net GEX</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#161f30]">
@@ -2991,13 +3059,15 @@ export const StockDetailPage: React.FC = () => {
                     }`}>
                       <td className="py-1.5 px-2 text-right text-slate-300">{s.call_oi.toLocaleString()}</td>
                       <td className="py-1.5 px-2 text-right text-emerald-400">{s.call_gex.toFixed(2)}</td>
-                      <td className="py-1.5 px-2 text-center font-bold bg-[#151d2e] text-slate-100 flex items-center justify-center gap-1">
-                        ${s.strike}
-                        {isCW && <span className="text-[8px] bg-emerald-500 text-slate-950 px-1 rounded">CW</span>}
-                        {isPW && <span className="text-[8px] bg-rose-500 text-white px-1 rounded">PW</span>}
+                      <td className="py-1.5 px-2 text-right font-bold bg-[#151d2e] text-slate-100 whitespace-nowrap">
+                        <span className="inline-flex items-center justify-end gap-1">
+                          ${s.strike}
+                          {isCW && <span className="text-[8px] bg-emerald-500 text-slate-950 px-1 rounded">CW</span>}
+                          {isPW && <span className="text-[8px] bg-rose-500 text-white px-1 rounded">PW</span>}
+                        </span>
                       </td>
-                      <td className="py-1.5 px-2 text-left text-rose-400">{s.put_gex.toFixed(2)}</td>
-                      <td className="py-1.5 px-2 text-left text-slate-300">{s.put_oi.toLocaleString()}</td>
+                      <td className="py-1.5 px-2 text-right text-rose-400">{s.put_gex.toFixed(2)}</td>
+                      <td className="py-1.5 px-2 text-right text-slate-300">{s.put_oi.toLocaleString()}</td>
                       <td className={`py-1.5 px-2 text-right font-bold ${
                         s.net_gex >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}>

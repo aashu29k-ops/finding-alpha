@@ -164,6 +164,44 @@ class UserFeedback(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class AuthorizedUser(Base):
+    """Invited users granted Pro tier access by the owner."""
+    __tablename__ = "authorized_users"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, nullable=False, index=True)
+    name = Column(String, nullable=True)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="member")
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    token_version = Column(Integer, nullable=False, default=1)
+    expires_at = Column(DateTime, nullable=True)
+    notes = Column(Text, nullable=True)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)
+    last_seen_at = Column(DateTime, nullable=True)
+    last_ip = Column(String, nullable=True)
+    login_count = Column(Integer, nullable=False, default=0)
+
+
+class AccessLog(Base):
+    """Audit trail of logins, failed logins, page visits, API access, and admin actions."""
+    __tablename__ = "access_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+    event_type = Column(String, nullable=False, index=True)
+    email = Column(String, nullable=True, index=True)
+    role = Column(String, nullable=True)
+    tier = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True, index=True)
+    user_agent = Column(String, nullable=True)
+    device_label = Column(String, nullable=True)
+    method = Column(String, nullable=True)
+    path = Column(String, nullable=True, index=True)
+    status_code = Column(Integer, nullable=True)
+    detail = Column(Text, nullable=True)
+
+
 def get_db():
     db = SessionLocal()
     try:

@@ -11,6 +11,11 @@ backend/*.db
 backend/cache/
 buffet_cache/
 .env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
 *.keystore
 *.jks
 *.zip

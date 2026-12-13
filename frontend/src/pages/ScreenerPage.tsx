@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import { StockQuote } from '../types';
@@ -11,7 +11,8 @@ import {
   Plus, 
   Search,
   Check,
-  ExternalLink
+  ExternalLink,
+  X
 } from 'lucide-react';
 
 export const ScreenerPage: React.FC = () => {
@@ -20,6 +21,9 @@ export const ScreenerPage: React.FC = () => {
 
   const [stocks, setStocks] = useState<StockQuote[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchHits, setSearchHits] = useState<any[]>([]);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [preset, setPreset] = useState<string>('sp500_top');
   const [sector, setSector] = useState<string>(searchParams.get('sector') || '');
   const [minPe, setMinPe] = useState<string>('');
@@ -30,16 +34,19 @@ export const ScreenerPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<string>('market_cap');
   const [sortDir, setSortDir] = useState<string>('desc');
   const [lastUpdated, setLastUpdated] = useState<string>('');
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   const [watchlists, setWatchlists] = useState<any[]>([]);
   const [selectedStockForWl, setSelectedStockForWl] = useState<string | null>(null);
   const [addedToast, setAddedToast] = useState<string | null>(null);
 
-  const fetchScreener = async () => {
+  const fetchScreener = async (overrideSearch?: string) => {
     setLoading(true);
     try {
+      const qVal = (overrideSearch !== undefined ? overrideSearch : searchQuery).trim();
       const params: Record<string, any> = {
-        preset: sector ? undefined : preset,
+        search: qVal || undefined,
+        preset: qVal || sector ? undefined : preset,
         sector: sector || undefined,
         min_pe: minPe ? parseFloat(minPe) : undefined,
         max_pe: maxPe ? parseFloat(maxPe) : undefined,
@@ -65,7 +72,39 @@ export const ScreenerPage: React.FC = () => {
     api.getWatchlists().then(setWatchlists).catch(() => {});
   }, [preset, sector, sortBy, sortDir]);
 
+  useEffect(() => {
+    const onOutside = (ev: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(ev.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q || q.includes(',')) {
+      setSearchHits([]);
+      setSearchOpen(false);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await api.searchTickers(q, 'ALL', undefined, 10);
+        setSearchHits(Array.isArray(res) ? res : []);
+        setSearchOpen(true);
+      } catch {
+        setSearchHits([]);
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   const handleReset = () => {
+    setSearchQuery('');
+    setSearchHits([]);
+    setSearchOpen(false);
     setSector('');
     setMinPe('');
     setMaxPe('');
@@ -75,6 +114,7 @@ export const ScreenerPage: React.FC = () => {
     setSortBy('market_cap');
     setSortDir('desc');
     setPreset('sp500_top');
+    fetchScreener('');
   };
 
   const handleExportCSV = () => {
@@ -113,9 +153,26 @@ export const ScreenerPage: React.FC = () => {
     }
   };
 
-  const formatMarketCap = (val: any) => {
+  const getCurSym = (stock: StockQuote) => {
+    const cur = String(stock.currency || '').toUpperCase();
+    const tk = String(stock.ticker || '').toUpperCase();
+    return cur === 'INR' || tk.endsWith('.NS') || tk.endsWith('.BO') ? '₹' : '$';
+  };
+
+  const fmtRatio = (v: any, decimals = 2, suffix = '') => {
+    if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '--';
+    return `${Number(v).toFixed(decimals)}${suffix}`;
+  };
+
+  const formatMarketCap = (val: any, stock?: StockQuote) => {
     if (!val) return '--';
     const num = Number(val);
+    const sym = stock ? getCurSym(stock) : '$';
+    if (sym === '₹') {
+      const cr = num / 1e7;
+      if (cr >= 100000) return `₹${(cr / 100000).toFixed(2)} L Cr`;
+      return `₹${cr.toLocaleString('en-IN', { maximumFractionDigits: 1 })} Cr`;
+    }
     if (num >= 1e12) return `$${(num / 1e12).toFixed(2)}T`;
     if (num >= 1e9) return `$${(num / 1e9).toFixed(2)}B`;
     if (num >= 1e6) return `$${(num / 1e6).toFixed(2)}M`;
@@ -162,11 +219,12 @@ export const ScreenerPage: React.FC = () => {
           <button
             key={p.id}
             onClick={() => {
+              setSearchQuery('');
               setSector('');
               setPreset(p.id);
             }}
             className={`px-3 py-1 rounded text-xs font-mono transition-colors border ${
-              preset === p.id && !sector
+              preset === p.id && !sector && !searchQuery.trim()
                 ? 'bg-blue-600 text-white border-blue-500 font-medium'
                 : 'bg-[#121724] text-slate-300 border-[#1f293d] hover:bg-[#1a2234]'
             }`}
@@ -178,6 +236,77 @@ export const ScreenerPage: React.FC = () => {
 
       {/* Filter Control Bar */}
       <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-4">
+        {/* Stock / Ticker Search Bar */}
+        <div ref={searchBoxRef} className="relative">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSearchOpen(false);
+              fetchScreener(searchQuery);
+            }}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search stocks or tickers (e.g. AAPL, NVDA, TCS.NS, or comma-separated AAPL,MSFT)..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => searchHits.length > 0 && setSearchOpen(true)}
+                className="w-full bg-[#161f30] border border-[#243049] rounded pl-9 pr-8 py-1.5 text-xs text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-amber-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchHits([]);
+                    setSearchOpen(false);
+                    fetchScreener('');
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  title="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs font-mono transition-colors shrink-0"
+            >
+              SEARCH STOCKS
+            </button>
+          </form>
+
+          {searchOpen && searchHits.length > 0 && (
+            <div className="absolute left-0 right-0 mt-1 bg-[#0e1422] border border-[#26344f] rounded-lg shadow-2xl z-40 max-h-64 overflow-y-auto divide-y divide-[#1a2234]">
+              {searchHits.map((hit) => (
+                <button
+                  key={`${hit.market}-${hit.symbol}`}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery(hit.symbol);
+                    setSearchOpen(false);
+                    fetchScreener(hit.symbol);
+                  }}
+                  className="w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover:bg-[#161f30] text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-amber-300 mr-2">{hit.symbol}</span>
+                    <span className="text-slate-300 truncate">{hit.company_name}</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                    {hit.exchange || hit.market}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* Sector filter */}
           <div>
@@ -286,7 +415,7 @@ export const ScreenerPage: React.FC = () => {
               RESET FILTERS
             </button>
             <button
-              onClick={fetchScreener}
+              onClick={() => fetchScreener()}
               disabled={loading}
               className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-mono font-medium transition-colors"
             >
@@ -333,19 +462,21 @@ export const ScreenerPage: React.FC = () => {
                       <div className="text-[10px] text-slate-500 truncate">{stock.sector || '--'}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-bold text-sm text-slate-100">${stock.price ? Number(stock.price).toFixed(2) : '--'}</div>
+                      <div className="font-bold text-sm text-slate-100">
+                        {stock.price != null ? `${getCurSym(stock)}${Number(stock.price).toFixed(2)}` : '--'}
+                      </div>
                       <div className={`text-[11px] font-semibold ${isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {stock.change_pct ? `${stock.change_pct}%` : '--'}
+                        {stock.change_pct != null ? `${Number(stock.change_pct) > 0 ? '+' : ''}${Number(stock.change_pct).toFixed(2)}%` : '--'}
                       </div>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-[10px] pt-2 border-t border-[#161f30]">
-                    <div><span className="text-slate-500 block">MCap</span><span className="text-slate-200">{formatMarketCap(stock.market_cap)}</span></div>
-                    <div><span className="text-slate-500 block">P/E · Fwd</span><span className="text-slate-200">{stock.pe || '--'} / {stock.forward_pe || '--'}</span></div>
-                    <div><span className="text-slate-500 block">ROE · RSI</span><span className="text-slate-200">{stock.roe ? `${stock.roe}%` : '--'} · {stock.rsi_14 || '--'}</span></div>
+                    <div><span className="text-slate-500 block">MCap</span><span className="text-slate-200">{formatMarketCap(stock.market_cap, stock)}</span></div>
+                    <div><span className="text-slate-500 block">P/E · Fwd</span><span className="text-slate-200">{fmtRatio(stock.pe, 2)} / {fmtRatio(stock.forward_pe, 2)}</span></div>
+                    <div><span className="text-slate-500 block">ROE · RSI</span><span className="text-slate-200">{fmtRatio(stock.roe, 1, '%')} · {fmtRatio(stock.rsi_14, 1)}</span></div>
                   </div>
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#161f30] text-[10px]">
-                    <span className="text-slate-400">52W High: <strong className="text-slate-200">{stock.w52_high || '--'}</strong></span>
+                    <span className="text-slate-400">52W High: <strong className="text-slate-200">{stock.w52_high != null ? `${getCurSym(stock)}${Number(stock.w52_high).toFixed(2)}` : '--'}</strong></span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -363,21 +494,21 @@ export const ScreenerPage: React.FC = () => {
           )}
         </div>
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 uppercase text-[10px] tracking-wider sticky top-0">
+          <table className="w-full text-left text-xs font-mono tabular-nums">
+            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 font-sans uppercase text-[10px] tracking-wider sticky top-0">
               <tr>
-                <th className="py-2.5 px-3">Ticker</th>
-                <th className="py-2.5 px-3">Company</th>
-                <th className="py-2.5 px-3">Sector</th>
-                <th className="py-2.5 px-3 text-right">Price</th>
-                <th className="py-2.5 px-3 text-right">Change</th>
-                <th className="py-2.5 px-3 text-right">Market Cap</th>
-                <th className="py-2.5 px-3 text-right">P/E</th>
-                <th className="py-2.5 px-3 text-right">Fwd P/E</th>
-                <th className="py-2.5 px-3 text-right">ROE</th>
-                <th className="py-2.5 px-3 text-right">RSI(14)</th>
-                <th className="py-2.5 px-3 text-right">52W High</th>
-                <th className="py-2.5 px-3 text-center">Action</th>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Ticker</th>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Company</th>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Sector</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Price</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Change</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Market Cap</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">P/E</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Fwd P/E</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">ROE</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">RSI(14)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">52W High</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2233]">
@@ -406,28 +537,32 @@ export const ScreenerPage: React.FC = () => {
                       className="hover:bg-[#161f30] transition-colors cursor-pointer group"
                       onClick={() => navigate(`/stock/${stock.ticker}`)}
                     >
-                      <td className="py-2.5 px-3 font-bold text-blue-400 group-hover:underline flex items-center gap-1">
-                        {stock.ticker}
-                        <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <td className="py-2.5 px-3 font-bold text-blue-400 group-hover:underline whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          {stock.ticker}
+                          <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </span>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-300 max-w-[140px] truncate">{stock.company || '--'}</td>
-                      <td className="py-2.5 px-3 text-slate-400 max-w-[120px] truncate">{stock.sector || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-100 font-semibold">
-                        ${stock.price ? Number(stock.price).toFixed(2) : '--'}
+                      <td className="py-2.5 px-3 text-slate-300 font-sans max-w-[160px] truncate" title={stock.company || '--'}>{stock.company || '--'}</td>
+                      <td className="py-2.5 px-3 text-slate-400 font-sans max-w-[130px] truncate" title={stock.sector || '--'}>{stock.sector || '--'}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-100 font-semibold whitespace-nowrap">
+                        {stock.price != null ? `${getCurSym(stock)}${Number(stock.price).toFixed(2)}` : '--'}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-semibold ${
+                        className={`py-2.5 px-3 text-right font-semibold whitespace-nowrap ${
                           isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-slate-400'
                         }`}
                       >
-                        {stock.change_pct ? `${stock.change_pct}%` : '--'}
+                        {stock.change_pct != null ? `${Number(stock.change_pct) > 0 ? '+' : ''}${Number(stock.change_pct).toFixed(2)}%` : '--'}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{formatMarketCap(stock.market_cap)}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.pe || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.forward_pe || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.roe ? `${stock.roe}%` : '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.rsi_14 || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 text-[11px]">{stock.w52_high || '--'}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{formatMarketCap(stock.market_cap, stock)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.pe, 2)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.forward_pe, 2)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.roe, 1, '%')}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.rsi_14, 1)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 text-[11px] whitespace-nowrap">
+                        {stock.w52_high != null ? `${getCurSym(stock)}${Number(stock.w52_high).toFixed(2)}` : '--'}
+                      </td>
                       <td
                         className="py-2.5 px-3 text-center"
                         onClick={(e) => {

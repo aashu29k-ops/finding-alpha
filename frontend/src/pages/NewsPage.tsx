@@ -71,7 +71,7 @@ export const NewsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* In a Nutshell Executive Market Brief (Daily 24h | Weekly 7d) */}
+      {/* In a Nutshell Executive Market Brief (Public + Pro) */}
       <MarketBriefCard />
 
       {/* Filter and Search Bar */}
@@ -134,9 +134,9 @@ export const NewsPage: React.FC = () => {
           {filteredArticles.map((article, idx) => (
             <div
               key={idx}
-              className="bg-[#111622] hover:bg-[#141b2a] border border-[#1f293d] hover:border-blue-500/40 p-4 rounded-lg flex flex-col justify-between transition-all group"
+              className="bg-[#111622] hover:bg-[#141b2a] border border-[#1f293d] hover:border-blue-500/40 p-4 rounded-lg flex flex-col justify-between transition-all group min-w-0 overflow-hidden"
             >
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-slate-400 mb-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-blue-400 font-semibold bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">
@@ -167,7 +167,8 @@ export const NewsPage: React.FC = () => {
                   href={article.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-semibold text-slate-100 group-hover:text-blue-400 text-sm leading-snug transition-colors line-clamp-2"
+                  title={article.title}
+                  className="font-sans font-semibold text-slate-100 group-hover:text-blue-400 text-sm leading-snug transition-colors line-clamp-2 break-words"
                 >
                   {article.title}
                 </a>

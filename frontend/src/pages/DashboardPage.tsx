@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { MarketIndex, SectorPerf } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
 import { 
@@ -12,12 +13,15 @@ import {
   ArrowRight,
   Activity,
   Globe,
-  BarChart2
+  BarChart2,
+  Lock
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
+  const { isPro, openLoginModal } = useAuth();
   const [indices, setIndices] = useState<MarketIndex[]>([]);
   const [sectors, setSectors] = useState<SectorPerf[]>([]);
+  const [basePreview, setBasePreview] = useState<any>(null);
   const [macroBuffett, setMacroBuffett] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
@@ -33,7 +37,13 @@ export const DashboardPage: React.FC = () => {
       setIndices(idxData);
       setSectors(secData);
       setLastUpdated(new Date().toISOString());
-      api.getMacroBuffettIndicator().then(setMacroBuffett).catch(() => {});
+      if (isPro) {
+        api.getMacroBuffettIndicator().then(setMacroBuffett).catch(() => {});
+        setBasePreview(null);
+      } else {
+        setMacroBuffett(null);
+        api.getBasePreview().then(setBasePreview).catch(() => {});
+      }
     } catch (err) {
       console.error('Failed to load market data', err);
     } finally {
@@ -45,7 +55,7 @@ export const DashboardPage: React.FC = () => {
     loadData();
     const interval = setInterval(loadData, 60000); // 1 min refresh
     return () => clearInterval(interval);
-  }, []);
+  }, [isPro]);
 
   const formatPrice = (val: number | null) => {
     if (val === null || val === undefined) return '--';
@@ -59,7 +69,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto overflow-x-clip">
       {/* Top Banner & Status */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
@@ -81,8 +91,111 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Macro Buffett Indicator Banner */}
-      {macroBuffett && macroBuffett.ratio_pct !== null && (
+      {/* Base Tier Public Preview Banner & 5-Ticker Sample Quotes */}
+      {!isPro && (
+        <section className="space-y-4">
+          <div className="bg-[#0f141e] border border-amber-500/35 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono font-bold text-amber-300 uppercase">
+                BASE TIER · PUBLIC PREVIEW (5 SAMPLE TICKERS)
+              </div>
+              <h2 className="text-sm font-bold text-slate-100">
+                Public Market Quotes Only — Valuations, DCF &amp; Moat Scoring Locked
+              </h2>
+              <p className="text-xs text-slate-400">
+                Public Base access includes Overview, Market Wire &amp; Watchlists. Sign in to unlock Quick Launch, Screener, Buffett quality layers, and 3-statement DCF models.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openLoginModal}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              Sign in for full access
+            </button>
+          </div>
+
+          {basePreview?.tickers?.length > 0 && (
+            <div className="bg-[#0f141e] border border-[#1e2738] rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-[#0a0d14] border-b border-[#1e2738] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider">
+                  Base Sample Quotes (5 Tickers · Price &amp; Daily Change Only)
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">
+                  NO DCF · NO MOAT · NO RANKING
+                </span>
+              </div>
+              <div className="md:hidden divide-y divide-[#1a2233] font-mono text-xs tabular-nums">
+                {basePreview.tickers.map((t: any) => {
+                  const up = (t.change_pct ?? 0) > 0;
+                  const down = (t.change_pct ?? 0) < 0;
+                  return (
+                    <div
+                      key={t.ticker}
+                      onClick={() => navigate(`/stock/${encodeURIComponent(t.ticker)}`)}
+                      className="p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#141b2b]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-amber-300">{t.ticker}</div>
+                        <div className="font-sans text-[11px] text-slate-300 truncate" title={t.company_name}>{t.company_name}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-bold text-slate-100">{t.price != null ? `$${Number(t.price).toFixed(2)}` : 'N/A'}</div>
+                        <div className={`text-[11px] ${up ? 'text-emerald-400' : down ? 'text-rose-400' : 'text-slate-400'}`}>
+                          {t.change != null ? `${t.change > 0 ? '+' : ''}${Number(t.change).toFixed(2)} ` : ''}
+                          ({t.change_pct != null ? `${t.change_pct > 0 ? '+' : ''}${Number(t.change_pct).toFixed(2)}%` : 'N/A'})
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs font-mono tabular-nums">
+                  <thead className="bg-[#0a0d14] border-b border-[#1e2738] text-[10px] font-sans text-slate-400 uppercase">
+                    <tr>
+                      <th className="py-2 px-4 text-left whitespace-nowrap">Ticker</th>
+                      <th className="py-2 px-4 text-left whitespace-nowrap">Company Name</th>
+                      <th className="py-2 px-4 text-right whitespace-nowrap">Price</th>
+                      <th className="py-2 px-4 text-right whitespace-nowrap">Daily Change</th>
+                      <th className="py-2 px-4 text-right whitespace-nowrap">Daily Change %</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1a2233]">
+                    {basePreview.tickers.map((t: any) => {
+                      const up = (t.change_pct ?? 0) > 0;
+                      const down = (t.change_pct ?? 0) < 0;
+                      return (
+                        <tr
+                          key={t.ticker}
+                          onClick={() => navigate(`/stock/${encodeURIComponent(t.ticker)}`)}
+                          className="hover:bg-[#141b2b] cursor-pointer"
+                        >
+                          <td className="py-2 px-4 font-bold text-amber-300 whitespace-nowrap">{t.ticker}</td>
+                          <td className="py-2 px-4 font-sans text-slate-200 max-w-[260px] truncate" title={t.company_name}>{t.company_name}</td>
+                          <td className="py-2 px-4 text-right font-semibold text-slate-100 whitespace-nowrap">
+                            {t.price != null ? `$${Number(t.price).toFixed(2)}` : 'N/A'}
+                          </td>
+                          <td className={`py-2 px-4 text-right whitespace-nowrap ${up ? 'text-emerald-400' : down ? 'text-rose-400' : 'text-slate-400'}`}>
+                            {t.change != null ? `${t.change > 0 ? '+' : ''}${Number(t.change).toFixed(2)}` : 'N/A'}
+                          </td>
+                          <td className={`py-2 px-4 text-right font-semibold whitespace-nowrap ${up ? 'text-emerald-400' : down ? 'text-rose-400' : 'text-slate-400'}`}>
+                            {t.change_pct != null ? `${t.change_pct > 0 ? '+' : ''}${Number(t.change_pct).toFixed(2)}%` : 'N/A'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Macro Buffett Indicator Banner (Pro Only) */}
+      {isPro && macroBuffett && macroBuffett.ratio_pct !== null && (
         <section className="bg-[#111622] border border-[#1f293d] rounded-lg p-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -161,7 +274,7 @@ export const DashboardPage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 min-w-0">
             {indices.map((item) => {
               const isUp = (item.change_pct || 0) > 0;
               const isDown = (item.change_pct || 0) < 0;
@@ -169,22 +282,22 @@ export const DashboardPage: React.FC = () => {
               return (
                 <div
                   key={item.symbol}
-                  className="bg-[#111622] hover:bg-[#141b2b] border border-[#1f293d] hover:border-blue-500/40 p-3 rounded-lg transition-all"
+                  className="bg-[#111622] hover:bg-[#141b2b] border border-[#1f293d] hover:border-amber-500/40 p-3 rounded-lg transition-all min-w-0 overflow-hidden"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-200">{item.name}</span>
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="text-xs font-semibold text-slate-200 truncate" title={item.name}>{item.name}</span>
                     {isUp ? (
-                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     ) : isDown ? (
-                      <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
+                      <TrendingDown className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     ) : (
-                      <Minus className="w-3.5 h-3.5 text-slate-500" />
+                      <Minus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     )}
                   </div>
-                  <div className="mt-2 flex items-baseline justify-between font-mono">
-                    <span className="text-sm font-bold text-slate-100">{formatPrice(item.price)}</span>
+                  <div className="mt-2 flex items-baseline justify-between gap-1.5 font-mono tabular-nums min-w-0">
+                    <span className="text-sm font-bold text-slate-100 truncate" title={formatPrice(item.price)}>{formatPrice(item.price)}</span>
                     <span
-                      className={`text-xs font-medium px-1.5 py-0.5 rounded ${
+                      className={`text-xs font-medium px-1.5 py-0.5 rounded shrink-0 ${
                         isUp
                           ? 'bg-emerald-500/10 text-emerald-400'
                           : isDown
@@ -195,9 +308,14 @@ export const DashboardPage: React.FC = () => {
                       {formatPct(item.change_pct)}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                    <span>{item.symbol} · {(item as any).period || '1D'}{(item as any).as_of_date ? ` (${(item as any).as_of_date})` : ''}</span>
-                    <span>{item.change !== null ? (item.change > 0 ? `+${item.change.toFixed(2)}` : item.change.toFixed(2)) : ''}</span>
+                  <div className="mt-1 flex items-center justify-between gap-1.5 text-[10px] text-slate-500 font-mono tabular-nums min-w-0">
+                    <span
+                      className="truncate min-w-0"
+                      title={`${item.symbol} · ${(item as any).period || '1D'}${(item as any).as_of_date ? ` (${(item as any).as_of_date})` : ''}`}
+                    >
+                      {item.symbol} · {(item as any).period || '1D'}{(item as any).as_of_date ? ` (${(item as any).as_of_date})` : ''}
+                    </span>
+                    <span className="shrink-0">{item.change !== null ? (item.change > 0 ? `+${item.change.toFixed(2)}` : item.change.toFixed(2)) : ''}</span>
                   </div>
                 </div>
               );
@@ -234,14 +352,19 @@ export const DashboardPage: React.FC = () => {
               return (
                 <div
                   key={sec.etf}
-                  onClick={() => navigate(`/screener?sector=${encodeURIComponent(sec.sector)}`)}
-                  className="flex items-center gap-3 text-xs group cursor-pointer hover:bg-[#151c2c] p-1.5 rounded transition-colors"
+                  onClick={() => {
+                    if (isPro) navigate(`/screener?sector=${encodeURIComponent(sec.sector)}`);
+                  }}
+                  title={isPro ? `Filter Screener by ${sec.sector}` : `${sec.sector} (${sec.etf}) · Pro required for Screener`}
+                  className={`flex items-center gap-3 text-xs group p-1.5 rounded transition-colors ${
+                    isPro ? 'cursor-pointer hover:bg-[#151c2c]' : 'cursor-default hover:bg-[#121826]'
+                  }`}
                 >
-                  <div className="w-28 sm:w-36 font-medium text-slate-300 truncate group-hover:text-blue-400">
+                  <div className="w-28 sm:w-36 font-medium text-slate-300 truncate group-hover:text-amber-400 shrink-0" title={sec.sector}>
                     {sec.sector}
                   </div>
-                  <span className="w-12 text-[11px] font-mono text-slate-500">{sec.etf}</span>
-                  <div className="flex-1 h-3 bg-[#0a0d14] rounded-full overflow-hidden flex items-center relative border border-[#1f293d]">
+                  <span className="w-12 text-[11px] font-mono text-slate-500 shrink-0">{sec.etf}</span>
+                  <div className="flex-1 min-w-0 h-3 bg-[#0a0d14] rounded-full overflow-hidden flex items-center relative border border-[#1f293d]">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
                         isUp ? 'bg-emerald-500' : 'bg-rose-500'
@@ -265,10 +388,51 @@ export const DashboardPage: React.FC = () => {
         {/* Quick Launch & Research Shortcuts */}
         <div className="space-y-4">
           <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4">
-            <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold mb-3 flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-emerald-400" />
-              Terminal Quick Launch
-            </h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                Terminal Quick Launch
+              </h2>
+              {!isPro && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[9px] font-mono text-amber-300">
+                  <Lock className="w-2.5 h-2.5" /> PRO ONLY
+                </span>
+              )}
+            </div>
+            {!isPro ? (
+              <div className="space-y-2.5">
+                <div className="space-y-1.5 select-none">
+                  {[
+                    { title: 'High Growth Screener', sub: 'PE < 35 • ROE > 15% • Tech & Growth' },
+                    { title: 'Gamma Exposure (GEX)', sub: 'Call/Put Walls & Net Gamma Profile' },
+                    { title: 'S&P 500 Market Heatmap', sub: 'Market Cap Weighted Treemap' },
+                    { title: 'Buffett Quality & 3-Stmt DCF', sub: 'Owner Moat, WACC & Intrinsic Value' },
+                  ].map((ql) => (
+                    <button
+                      key={ql.title}
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="w-full text-left p-2.5 bg-[#0c1018] border border-[#1a2233] rounded flex items-center justify-between text-xs opacity-55 cursor-not-allowed"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-300 truncate">{ql.title}</div>
+                        <div className="text-[10px] text-slate-500 font-mono truncate">{ql.sub}</div>
+                      </div>
+                      <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={openLoginModal}
+                  className="w-full py-2 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Sign in to unlock Quick Launch
+                </button>
+              </div>
+            ) : (
             <div className="space-y-2">
               <button
                 onClick={() => navigate('/screener')}
@@ -314,6 +478,7 @@ export const DashboardPage: React.FC = () => {
                 <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
             </div>
+            )}
           </div>
 
           {/* Popular Mega-caps jump */}

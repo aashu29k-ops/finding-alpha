@@ -2,8 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Single CSS variable for UI font: swap 'IBM Plex Sans' <-> 'Inter' here */
+  --font-ui: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Bloomberg-inspired terminal palette */
+  --bg-terminal: #080b11;
+  --bg-surface: #0f141e;
+  --bg-elevated: #141b28;
+  --border-terminal: #1e2738;
+  --accent-amber: #f59e0b;
+  --accent-orange: #f97316;
+  --gain-green: #10b981;
+  --loss-red: #f43f5e;
+}
+
 @layer base {
   html {
+    font-family: var(--font-ui);
     -webkit-text-size-adjust: 100%;
     touch-action: pan-x pan-y pinch-zoom;
     overflow-x: clip;
@@ -11,29 +28,39 @@
   }
 
   body {
-    @apply bg-[#0a0d14] text-slate-100 font-sans;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--bg-terminal);
+    color: #f1f5f9;
+    font-family: var(--font-ui);
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
     max-width: 100%;
   }
 
-  /* Custom scrollbars for professional terminal feel */
+  /* Custom scrollbars for Bloomberg terminal aesthetic */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #0f1420;
+    background: #0c1018;
   }
   ::-webkit-scrollbar-thumb {
     background: #243049;
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3b82f6;
+    background: var(--accent-amber);
   }
+}
+
+.font-mono,
+.tabular-nums,
+.num-cell,
+table td.text-right,
+table th.text-right {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .pb-safe {
@@ -45,17 +72,19 @@
 }
 
 .terminal-card {
-  @apply bg-[#111622] border border-[#1f293d] rounded-lg shadow-sm;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-terminal);
+  @apply rounded-lg shadow-sm;
 }
 
 .terminal-header {
-  @apply text-xs font-semibold uppercase tracking-wider text-slate-400;
+  @apply text-xs font-semibold uppercase tracking-wider text-amber-400/90;
 }
 
 .price-up {
-  @apply text-emerald-400;
+  @apply text-emerald-400 font-mono tabular-nums;
 }
 
 .price-down {
-  @apply text-rose-500;
+  @apply text-rose-500 font-mono tabular-nums;
 }

@@ -711,9 +711,10 @@ def _optional_llm_summary(prompt_text: str) -> Optional[str]:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
+            url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
             r = requests.post(
                 url,
+                headers={"x-goog-api-key": gemini_key, "Content-Type": "application/json"},
                 json={"contents": [{"parts": [{"text": prompt_text}]}]},
                 timeout=12,
             )

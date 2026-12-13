@@ -462,19 +462,19 @@ export const BacktestPage: React.FC = () => {
               })}
             </div>
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase">
+              <table className="w-full text-left text-xs font-mono tabular-nums">
+                <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] font-sans text-slate-400 uppercase">
                   <tr>
-                    <th className="py-2.5 px-3">Valuation Bucket</th>
-                    <th className="py-2.5 px-3 text-right">Signals</th>
-                    <th className="py-2.5 px-3 text-right">1Y Avg Ret</th>
-                    <th className="py-2.5 px-3 text-right">1Y Alpha</th>
-                    <th className="py-2.5 px-3 text-right">3Y Avg Ret</th>
-                    <th className="py-2.5 px-3 text-right">3Y SPY</th>
-                    <th className="py-2.5 px-3 text-right">3Y Alpha</th>
-                    <th className="py-2.5 px-3 text-right">3Y Win Rate</th>
-                    <th className="py-2.5 px-3 text-right">5Y Avg Ret</th>
-                    <th className="py-2.5 px-3 text-right">5Y Alpha</th>
+                    <th className="py-2.5 px-3 text-left whitespace-nowrap">Valuation Bucket</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Signals</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">1Y Avg Ret</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">1Y Alpha</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">3Y Avg Ret</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">3Y SPY</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">3Y Alpha</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">3Y Win Rate</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">5Y Avg Ret</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">5Y Alpha</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1a2233]">
@@ -780,21 +780,21 @@ export const BacktestPage: React.FC = () => {
             </div>
 
             <div className="hidden md:block overflow-x-auto max-h-[460px]">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] text-slate-400 uppercase sticky top-0">
+              <table className="w-full text-left text-xs font-mono tabular-nums">
+                <thead className="bg-[#0c101a] border-b border-[#1f293d] text-[10px] font-sans text-slate-400 uppercase sticky top-0">
                   <tr>
-                    <th className="py-2 px-3">Ticker</th>
-                    <th className="py-2 px-3">Trade Date</th>
-                    <th className="py-2 px-3">SEC Filed</th>
-                    <th className="py-2 px-3 text-right">Split Factor</th>
-                    <th className="py-2 px-3 text-right">Unadj Price</th>
-                    <th className="py-2 px-3 text-right">IV / Sh</th>
-                    <th className="py-2 px-3 text-right">MoS %</th>
-                    <th className="py-2 px-3 text-center">Bucket</th>
-                    <th className="py-2 px-3 text-center">Qual</th>
-                    <th className="py-2 px-3 text-right">1Y Ret</th>
-                    <th className="py-2 px-3 text-right">3Y Ret</th>
-                    <th className="py-2 px-3 text-right">SPY 3Y</th>
+                    <th className="py-2 px-3 text-left whitespace-nowrap">Ticker</th>
+                    <th className="py-2 px-3 text-left whitespace-nowrap">Trade Date</th>
+                    <th className="py-2 px-3 text-left whitespace-nowrap">SEC Filed</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Split Factor</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Unadj Price</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">IV / Sh</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">MoS %</th>
+                    <th className="py-2 px-3 text-center whitespace-nowrap">Bucket</th>
+                    <th className="py-2 px-3 text-center whitespace-nowrap">Qual</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">1Y Ret</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">3Y Ret</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">SPY 3Y</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1a2233]">
@@ -804,9 +804,11 @@ export const BacktestPage: React.FC = () => {
                       onClick={() => navigate(`/stock/${o.ticker}`)}
                       className="hover:bg-[#161f30] cursor-pointer"
                     >
-                      <td className="py-2 px-3 font-bold text-blue-400 flex items-center gap-1">
-                        {o.ticker}
-                        <ExternalLink className="w-3 h-3 opacity-40" />
+                      <td className="py-2 px-3 font-bold text-blue-400 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          {o.ticker}
+                          <ExternalLink className="w-3 h-3 opacity-40" />
+                        </span>
                       </td>
                       <td className="py-2 px-3 text-slate-300">{o.trade_date}</td>
                       <td className="py-2 px-3 text-slate-400">{o.filed_date}</td>

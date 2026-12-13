@@ -9,20 +9,20 @@ export default {
     extend: {
       colors: {
         terminal: {
-          bg: '#0a0d14',
-          surface: '#111622',
-          border: '#1f293d',
-          accent: '#2563eb',
+          bg: '#080b11',
+          surface: '#0f141e',
+          border: '#1e2738',
+          accent: '#f59e0b',
           bull: '#10b981',
-          bear: '#ef4444',
+          bear: '#f43f5e',
           muted: '#8b9bb4',
           text: '#f1f5f9',
           gold: '#f59e0b',
         }
       },
       fontFamily: {
-        mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'IBM Plex Mono', 'ui-monospace', 'monospace'],
+        sans: ['var(--font-ui)', 'IBM Plex Sans', 'system-ui', 'sans-serif'],
       }
     },
   },

@@ -20,6 +20,8 @@ export interface SectorPerf {
 export interface StockQuote {
   ticker: string;
   company?: string;
+  currency?: string;
+  change?: number | null;
   price: number | null;
   prev_close?: number | null;
   change_pct?: string | number | null;

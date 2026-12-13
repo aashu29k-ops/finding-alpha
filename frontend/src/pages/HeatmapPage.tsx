@@ -48,7 +48,7 @@ export const HeatmapPage: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto overflow-x-clip">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f293d] pb-4">
         <div>
@@ -110,16 +110,16 @@ export const HeatmapPage: React.FC = () => {
                   isMega ? 'col-span-2 row-span-2 p-4' : 'p-3'
                 } rounded-lg border border-black/20 hover:scale-[1.02] hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <span className={`font-mono font-bold tracking-wider ${isMega ? 'text-lg' : 'text-sm'}`}>
                       {stock.ticker}
                     </span>
-                    <div className="text-[10px] opacity-80 font-sans truncate max-w-[120px]">
+                    <div className="text-[10px] opacity-80 font-sans truncate" title={stock.company || ''}>
                       {stock.company || ''}
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono opacity-70 border border-white/20 px-1 rounded">
+                  <span className="text-[10px] font-mono opacity-70 border border-white/20 px-1 rounded shrink-0">
                     {stock.sector?.split(' ')[0] || ''}
                   </span>
                 </div>

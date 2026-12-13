@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, RefreshCw, Globe, ZoomIn, ZoomOut, Share2 } from 'lucide-react';
+import { Search, RefreshCw, Globe, ZoomIn, ZoomOut, Share2, Lock, LogOut } from 'lucide-react';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { getSavedZoom, stepZoom, resetZoom, ZOOM_EVENT_NAME } from '../utils/zoom';
 import { ShareModal } from './ShareModal';
 
@@ -30,6 +31,7 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
   const [searching, setSearching] = useState(false);
   const [zoomPct, setZoomPct] = useState<number>(() => getSavedZoom());
   const [shareOpen, setShareOpen] = useState(false);
+  const { isPro, isOwner, email, openLoginModal, logout } = useAuth();
   const navigate = useNavigate();
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -149,31 +151,63 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
   );
 
   return (
-    <header className="border-b border-[#1f293d] bg-[#0c101a]/95 backdrop-blur px-3 sm:px-4 py-2 md:py-0 md:h-14 flex flex-col md:flex-row md:items-center md:justify-between gap-2 sticky top-0 z-30">
+    <header className="border-b border-[#1e2738] bg-[#080b11]/95 backdrop-blur px-3 sm:px-4 py-2 md:py-0 md:h-14 flex flex-col md:flex-row md:items-center md:justify-between gap-2 sticky top-0 z-30 min-w-0">
       {/* Row 1 (Mobile) / Left+Right (Desktop) */}
-      <div className="flex items-center justify-between gap-2 md:gap-3 w-full md:w-auto">
+      <div className="flex items-center justify-between gap-2 md:gap-3 w-full md:w-auto min-w-0">
         <button
           onClick={() => navigate('/')}
-          className="flex items-center gap-2 group focus:outline-none shrink-0"
+          className="flex items-center gap-2 group focus:outline-none shrink-0 min-w-0"
         >
-          <div className="w-8 h-8 rounded bg-gradient-to-tr from-blue-700 to-indigo-500 flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center font-black text-slate-950 shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">
             α
           </div>
-          <div className="flex flex-col text-left">
+          <div className="flex flex-col text-left min-w-0">
             <span className="font-bold tracking-tight text-sm text-slate-100 flex items-center gap-1.5">
               FINDING ALPHA
-              <span className="text-[9px] font-mono px-1.5 py-0.2 bg-blue-500/20 text-blue-400 rounded border border-blue-500/30">PRO</span>
+              {isPro ? (
+                <span
+                  title={email ? `Signed in as ${email}` : 'Pro Tier Active'}
+                  className="text-[9px] font-mono px-1.5 py-0.2 bg-amber-500/20 text-amber-300 rounded border border-amber-500/40"
+                >
+                  {isOwner ? 'OWNER' : 'PRO'}
+                </span>
+              ) : (
+                <span className="text-[9px] font-mono px-1.5 py-0.2 bg-slate-800 text-slate-300 rounded border border-slate-600">
+                  BASE
+                </span>
+              )}
             </span>
-            <span className="text-[9px] sm:text-[10px] text-slate-400 font-mono leading-none">EQUITY RESEARCH TERMINAL</span>
+            <span className="text-[9px] sm:text-[10px] text-slate-400 font-mono leading-none truncate">EQUITY RESEARCH TERMINAL</span>
           </div>
         </button>
 
         {/* Mobile Quick Controls */}
-        <div className="flex md:hidden items-center gap-1.5">
+        <div className="flex md:hidden items-center gap-1.5 shrink-0">
+          {!isPro ? (
+            <button
+              type="button"
+              onClick={openLoginModal}
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-[10px] font-mono font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-md transition-colors whitespace-nowrap"
+              title="Sign in for full access"
+            >
+              <Lock className="w-3 h-3" />
+              Sign in
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="p-2 text-amber-300 hover:text-white bg-[#131926] border border-[#243049] rounded-md transition-colors"
+              title="Sign out of Pro"
+              aria-label="Sign out of Pro"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="p-2 text-blue-300 hover:text-white bg-[#131926] border border-[#243049] rounded-md transition-colors"
+            className="p-2 text-amber-300 hover:text-white bg-[#131926] border border-[#243049] rounded-md transition-colors"
             title="Share Finding Alpha"
             aria-label="Share Finding Alpha"
           >
@@ -239,7 +273,7 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
                       </span>
                     ))}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">{item.company_name}</div>
+                  <div className="text-[11px] text-slate-400 truncate" title={item.company_name}>{item.company_name}</div>
                 </div>
                 <div className="text-right shrink-0 font-mono text-[10px] text-slate-500">
                   <div>{item.cik_or_isin || item.sector || ''}</div>
@@ -252,6 +286,27 @@ export const Header: React.FC<Props> = ({ onRefresh, isRefreshing }) => {
 
       {/* Desktop Quick Actions */}
       <div className="hidden md:flex items-center gap-2 shrink-0">
+        {!isPro ? (
+          <button
+            type="button"
+            onClick={openLoginModal}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-mono font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-md transition-colors whitespace-nowrap"
+            title="Sign in as Pro owner for full screeners & DCF access"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Sign in for full access</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-mono text-amber-300 hover:text-white bg-[#131926] hover:bg-[#1c263b] border border-amber-500/35 rounded-md transition-colors whitespace-nowrap"
+            title={email ? `Signed in as ${email} — click to sign out` : 'Sign out'}
+          >
+            <LogOut className="w-3 h-3" />
+            <span>Sign out</span>
+          </button>
+        )}
         {ZoomControl}
         <button
           type="button"

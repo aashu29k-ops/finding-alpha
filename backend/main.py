@@ -15,6 +15,8 @@ from fastapi.responses import FileResponse
 
 from routers import market, stocks, screener, watchlist, options, news, sectors
 from routers import buffet_screener, sec_fundamentals, backtest, tickers, feedback
+from routers import auth, base_tier, admin
+from middleware.tier_auth import TierAuthMiddleware
 from database import init_db
 
 @asynccontextmanager
@@ -29,15 +31,35 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Explicit origins required when allow_credentials=True for httpOnly session cookies
+_default_origins = [
+    "https://finding-alpha.onrender.com",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "https://localhost",
+    "capacitor://localhost",
+]
+_extra_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+]
+_allowed_origins = list(dict.fromkeys(_default_origins + _extra_origins))
+
+# Register TierAuthMiddleware first so CORSMiddleware wraps it and adds CORS headers even on 401
+app.add_middleware(TierAuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=_allowed_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # API Routers
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
+app.include_router(base_tier.router, prefix="/api/base", tags=["base_tier"])
 app.include_router(market.router, prefix="/api/market", tags=["market"])
 app.include_router(stocks.router, prefix="/api/stock", tags=["stocks"])
 app.include_router(screener.router, prefix="/api/screener", tags=["screener"])
@@ -68,8 +90,13 @@ if os.path.exists(frontend_dist):
             raise HTTPException(status_code=404)
         file_path = os.path.join(frontend_dist, full_path)
         if os.path.exists(file_path) and os.path.isfile(file_path):
-            return FileResponse(file_path)
-        return FileResponse(os.path.join(frontend_dist, "index.html"))
+            resp = FileResponse(file_path)
+            if full_path.endswith(".html"):
+                resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+            return resp
+        resp = FileResponse(os.path.join(frontend_dist, "index.html"))
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return resp
 else:
     @app.get("/")
     def root():

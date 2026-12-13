@@ -304,16 +304,16 @@ const fmtPct = (v: number | null | undefined) =>
 const fmtNum = (v: number | null | undefined, dec = 2) =>
   v !== null && v !== undefined && !Number.isNaN(Number(v)) ? Number(v).toFixed(dec) : 'N/A';
 
-const MoatBar: React.FC<{ score: number | null }> = ({ score }) => {
+const MoatBar: React.FC<{ score: number | null; align?: 'center' | 'right' }> = ({ score, align = 'right' }) => {
   if (score === null || score === undefined) return <span className="text-[10px] text-slate-500">N/A</span>;
   const pct = (score / 10) * 100;
   const color = score >= 7 ? 'bg-emerald-500' : score >= 4 ? 'bg-amber-500' : 'bg-rose-500';
   return (
-    <div className="flex items-center justify-center gap-1.5">
-      <div className="w-12 h-1.5 bg-[#1f293d] rounded-full overflow-hidden">
+    <div className={`flex items-center ${align === 'center' ? 'justify-center' : 'justify-end'} gap-1.5 whitespace-nowrap`}>
+      <div className="w-12 h-1.5 bg-[#1f293d] rounded-full overflow-hidden shrink-0">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className={`text-[11px] font-mono font-bold ${score >= 7 ? 'text-emerald-400' : score >= 4 ? 'text-amber-400' : 'text-rose-400'}`}>
+      <span className={`text-[11px] font-mono tabular-nums font-bold ${score >= 7 ? 'text-emerald-400' : score >= 4 ? 'text-amber-400' : 'text-rose-400'}`}>
         {score}/10
       </span>
     </div>
@@ -502,25 +502,37 @@ const LayerSignalPills: React.FC<{ stock: BuffetStock }> = ({ stock }) => {
 const CheckListRows: React.FC<{ checks: LayerCheckItem[] }> = ({ checks }) => (
   <div className="divide-y divide-[#1a2233]">
     {checks.map((c) => (
-      <div key={c.key} className="py-1.5 text-[11px] font-mono">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-slate-300 font-medium flex items-center gap-1.5 flex-wrap">
-              <span>{c.label}</span>
-              <span className="text-[8px] px-1 rounded bg-[#161f30] text-slate-500 border border-[#243049]">
+      <div key={c.key} className="py-1.5 text-[11px] font-mono min-w-0">
+        <div className="flex items-start justify-between gap-2.5 min-w-0">
+          <div className="min-w-0 flex-1 break-words">
+            <div className="text-slate-300 font-sans font-medium flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="break-words">{c.label}</span>
+              <span className="text-[8px] font-mono px-1 rounded bg-[#161f30] text-slate-500 border border-[#243049] shrink-0">
                 {c.tag}
               </span>
             </div>
-            {c.note && <div className="text-[9px] text-slate-500 mt-0.5 leading-snug">{c.note}</div>}
+            {c.note && <div className="text-[9px] text-slate-500 mt-0.5 leading-snug break-words">{c.note}</div>}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="text-right">
-              <div className="text-slate-100 font-semibold">{c.display || 'N/A'}</div>
+          <div className="flex items-start justify-end gap-1.5 shrink-0 max-w-[54%] min-w-0">
+            <div className="text-right min-w-0">
+              <div
+                className="text-slate-100 font-semibold tabular-nums truncate max-w-[130px] sm:max-w-[165px]"
+                title={c.display || 'N/A'}
+              >
+                {c.display || 'N/A'}
+              </div>
               {c.threshold && c.threshold !== '-' && (
-                <div className="text-[9px] text-slate-500">vs {c.threshold}</div>
+                <div
+                  className="text-[9px] text-slate-500 truncate max-w-[130px] sm:max-w-[165px]"
+                  title={`vs ${c.threshold}`}
+                >
+                  vs {c.threshold}
+                </div>
               )}
             </div>
-            <StatusPill status={c.status} />
+            <div className="shrink-0 pt-0.5">
+              <StatusPill status={c.status} />
+            </div>
           </div>
         </div>
       </div>
@@ -556,17 +568,18 @@ const ExpandedDetail: React.FC<{
   const vm = stock.valuation_methodology;
 
   return (
-    <div className="p-4 bg-[#0d1220] border-t border-[#1f293d] space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div className="p-4 bg-[#0d1220] border-t border-[#1f293d] space-y-4 overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
       {/* Card 1: BUFFET LAYER 1 CHECKS (Hard Filters) */}
-      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3">
-        <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-[#1a2233]">
-          <h4 className="text-xs font-bold text-slate-200 font-mono flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-blue-400" /> LAYER 1: HARD FILTERS
+      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3 min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-[#1a2233] min-w-0">
+          <h4 className="text-xs font-bold text-slate-200 font-sans flex items-center gap-1.5 min-w-0">
+            <Shield className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="truncate" title="LAYER 1: HARD FILTERS">LAYER 1: HARD FILTERS</span>
           </h4>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {stock.layer1_counts && (
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono tabular-nums text-slate-400">
                 {stock.layer1_counts.passed}/{stock.layer1_counts.total}
               </span>
             )}
@@ -591,9 +604,9 @@ const ExpandedDetail: React.FC<{
             </button>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             {stock.layer1_failed_summary && (
-              <div className={`rounded px-2.5 py-1.5 text-[10px] font-mono border ${
+              <div className={`rounded px-2.5 py-1.5 text-[10px] font-mono border break-words ${
                 (stock.layer1_failed_summary.failed_count || 0) > 0
                   ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
                   : (stock.layer1_failed_summary.na_blocking_count || 0) > 0
@@ -610,14 +623,15 @@ const ExpandedDetail: React.FC<{
       </div>
 
       {/* Card 2: BUFFET LAYER 2 SCORECARD */}
-      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3 space-y-3">
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1a2233]">
-          <h4 className="text-xs font-bold text-slate-200 font-mono flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-amber-400" /> LAYER 2: SCORECARD
+      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3 space-y-3 min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#1a2233] min-w-0">
+          <h4 className="text-xs font-bold text-slate-200 font-sans flex items-center gap-1.5 min-w-0">
+            <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate" title="LAYER 2: SCORECARD">LAYER 2: SCORECARD</span>
           </h4>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {stock.layers_available && stock.layer1_status !== 'PASS' && (
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 whitespace-nowrap">
                 Gated by L1
               </span>
             )}
@@ -633,104 +647,115 @@ const ExpandedDetail: React.FC<{
           </div>
         )}
 
-        <div className="pt-2 border-t border-[#1a2233] space-y-1.5 text-[10px] font-mono">
-          <div className="flex justify-between">
-            <span className="text-slate-400">Market Cap Segment</span>
-            <SegmentBadge segment={stock.market_cap_segment} basis={stock.market_cap_segment_basis} />
+        <div className="pt-2 border-t border-[#1a2233] space-y-1.5 text-[10px] font-mono min-w-0">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <span className="text-slate-400 font-sans shrink-0">Market Cap Segment</span>
+            <div className="text-right min-w-0">
+              <SegmentBadge segment={stock.market_cap_segment} basis={stock.market_cap_segment_basis} />
+            </div>
           </div>
-          <div className="flex justify-between items-center">
-            <span className="text-slate-400">Reconciliation Checks</span>
-            <VerificationPill status={stock.verification_status} />
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="text-slate-400 font-sans shrink-0">Reconciliation Checks</span>
+            <div className="shrink-0">
+              <VerificationPill status={stock.verification_status} />
+            </div>
           </div>
-          <div className="flex justify-between gap-2">
-            <span className="text-slate-400">Source / BS / CF</span>
-            <span className="text-slate-200 text-right">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <span className="text-slate-400 font-sans shrink-0">Source / BS / CF</span>
+            <span
+              className="text-slate-200 text-right min-w-0 break-words"
+              title={`${stock.filing_source || 'N/A'} · ${stock.balance_sheet_check || '--'} · ${stock.cash_flow_check || '--'}`}
+            >
               {stock.filing_source || 'N/A'} · {stock.balance_sheet_check || '--'} · {stock.cash_flow_check || '--'}
             </span>
           </div>
           {stock.base_period && (
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-400 shrink-0">Base / CIK / Accn</span>
-              <span className="text-slate-200 text-right break-all min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <span className="text-slate-400 font-sans shrink-0">Base / CIK / Accn</span>
+              <span
+                className="text-slate-200 text-right break-all min-w-0"
+                title={`${stock.base_period} · ${stock.cik_label || '--'} · ${stock.latest_accession_number || '--'}`}
+              >
                 {stock.base_period} · {stock.cik_label || '--'} · {stock.latest_accession_number || '--'}
               </span>
             </div>
           )}
           {(stock.eps_ttm != null || stock.pe != null) && (
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-400">EPS / P/E ({stock.eps_basis || 'GAAP'} · {stock.eps_period || 'TTM'})</span>
-              <span className="text-slate-200 text-right">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <span className="text-slate-400 font-sans min-w-0">EPS / P/E ({stock.eps_basis || 'GAAP'} · {stock.eps_period || 'TTM'})</span>
+              <span className="text-slate-200 text-right shrink-0 tabular-nums whitespace-nowrap">
                 {fmtPrice(stock.eps_ttm, sym)} · {stock.pe != null ? `${Number(stock.pe).toFixed(1)}x` : 'N/A'}
               </span>
             </div>
           )}
           {stock.cash_definition && (
-            <div className="text-slate-400 pt-0.5 break-words">
+            <div className="text-slate-400 pt-0.5 break-words min-w-0">
               Cash Basis: <span className="text-slate-300">{stock.cash_definition}</span>
             </div>
           )}
           {stock.shares_basis && (
-            <div className="text-slate-400 break-words">
+            <div className="text-slate-400 break-words min-w-0">
               Shares Basis: <span className="text-slate-300">{stock.shares_basis}</span>
             </div>
           )}
           {stock.moat_assessment && (
-            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-0.5 text-slate-400">
-              <div className="font-bold text-amber-300">
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-0.5 text-slate-400 min-w-0 break-words">
+              <div className="font-bold text-amber-300 break-words">
                 Heuristic Moat: {(stock.moat_assessment.moat_types || [stock.moat_source || 'None']).join(' · ')}
               </div>
               {stock.moat_assessment.evidence && (
-                <div>
+                <div className="break-words leading-relaxed">
                   ROIC: {stock.moat_assessment.evidence.roic_trend || 'N/A'} · GM Std: {stock.moat_assessment.evidence.gross_margin_std_5y_pct != null ? `${stock.moat_assessment.evidence.gross_margin_std_5y_pct}%` : 'N/A'} · R&amp;D: {stock.moat_assessment.evidence.rd_intensity_pct != null ? `${stock.moat_assessment.evidence.rd_intensity_pct}%` : 'N/A'} · FCF Conv: {stock.moat_assessment.evidence.fcf_conversion_pct != null ? `${stock.moat_assessment.evidence.fcf_conversion_pct}%` : 'N/A'}
                 </div>
               )}
             </div>
           )}
           {stock.separate_ratings && (
-            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1">
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1 min-w-0">
               <div className="font-bold text-slate-300 uppercase">Separate Ratings (Not Buy/Sell)</div>
-              <div className="grid grid-cols-2 gap-1 text-slate-400">
-                <div>Quality: <strong className="text-slate-200">{stock.separate_ratings.business_quality?.rating}</strong></div>
-                <div>Health: <strong className="text-slate-200">{stock.separate_ratings.financial_health?.rating}</strong></div>
-                <div>Moat (Heur.): <strong className="text-amber-300">{stock.separate_ratings.economic_moat?.rating}</strong></div>
-                <div>Valuation: <strong className="text-emerald-300">{stock.separate_ratings.valuation?.rating}</strong></div>
+              <div className="grid grid-cols-2 gap-1.5 text-slate-400 min-w-0">
+                <div className="min-w-0 truncate" title={stock.separate_ratings.business_quality?.rating}>Quality: <strong className="text-slate-200">{stock.separate_ratings.business_quality?.rating}</strong></div>
+                <div className="min-w-0 truncate" title={stock.separate_ratings.financial_health?.rating}>Health: <strong className="text-slate-200">{stock.separate_ratings.financial_health?.rating}</strong></div>
+                <div className="min-w-0 truncate" title={stock.separate_ratings.economic_moat?.rating}>Moat (Heur.): <strong className="text-amber-300">{stock.separate_ratings.economic_moat?.rating}</strong></div>
+                <div className="min-w-0 truncate" title={stock.separate_ratings.valuation?.rating}>Valuation: <strong className="text-emerald-300">{stock.separate_ratings.valuation?.rating}</strong></div>
               </div>
             </div>
           )}
           {stock.research_quality_score && (
-            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sky-300 uppercase">Research Quality Score</span>
-                <span className="font-bold text-slate-100">
+            <div className="bg-[#0c101a] border border-[#1f293d] rounded p-2 text-[9px] space-y-1 min-w-0">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="font-bold text-sky-300 uppercase truncate">Research Quality Score</span>
+                <span className="font-bold text-slate-100 shrink-0 tabular-nums">
                   {stock.research_quality_score.total_score}/{stock.research_quality_score.max_score} ({stock.research_quality_score.tier})
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-400">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-400 min-w-0">
                 {(stock.research_quality_score.components || []).map((c) => (
-                  <div key={c.key} className="flex justify-between gap-1" title={c.detail}>
-                    <span className="truncate">{c.label.split(' (')[0]}:</span>
-                    <strong className="text-slate-200 shrink-0">{c.points}/{c.max_points}</strong>
+                  <div key={c.key} className="flex justify-between gap-1 min-w-0" title={c.detail}>
+                    <span className="truncate min-w-0">{c.label.split(' (')[0]}:</span>
+                    <strong className="text-slate-200 shrink-0 tabular-nums">{c.points}/{c.max_points}</strong>
                   </div>
                 ))}
               </div>
             </div>
           )}
           {stock.moat_source_reason && (
-            <div className="text-slate-400 pt-1">Moat Note: {stock.moat_source_reason}</div>
+            <div className="text-slate-400 pt-1 break-words min-w-0">Moat Note: {stock.moat_source_reason}</div>
           )}
         </div>
       </div>
 
       {/* Card 3: BUFFET LAYER 3 ENTRY/EXIT + LINKED 3-STMT DCF */}
-      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3 flex flex-col justify-between gap-3">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1a2233]">
-            <h4 className="text-xs font-bold text-slate-200 font-mono flex items-center gap-1.5">
-              <Target className="w-3.5 h-3.5 text-emerald-400" /> LAYER 3: ENTRY / EXIT &amp; DCF
+      <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-3 flex flex-col justify-between gap-3 min-w-0 overflow-hidden">
+        <div className="space-y-3 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#1a2233] min-w-0">
+            <h4 className="text-xs font-bold text-slate-200 font-sans flex items-center gap-1.5 min-w-0">
+              <Target className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate" title="LAYER 3: ENTRY / EXIT & DCF">LAYER 3: ENTRY / EXIT &amp; DCF</span>
             </h4>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {stock.layers_available && (stock.pipeline_stage ?? 0) < 2 && (
-                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 whitespace-nowrap">
                   Gated by L2
                 </span>
               )}
@@ -739,17 +764,19 @@ const ExpandedDetail: React.FC<{
           </div>
 
           {includeDcf ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 bg-[#0c101a] border border-[#1f293d] rounded px-2.5 py-2 font-mono">
-                <div>
-                  <div className="text-[9px] text-slate-500 uppercase">Valuation Verdict · Educational research, not investment advice</div>
-                  <div className="text-[11px] text-slate-200 mt-0.5">{stock.valuation_label || 'N/A'}</div>
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0c101a] border border-[#1f293d] rounded px-2.5 py-2 font-mono min-w-0">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[9px] text-slate-500 uppercase truncate" title="Valuation Verdict · Educational research, not investment advice">Valuation Verdict · Educational research</div>
+                  <div className="text-[11px] text-slate-200 mt-0.5 break-words">{stock.valuation_label || 'N/A'}</div>
                 </div>
-                <ValuationBadge
-                  verdict={stock.valuation_verdict}
-                  code={stock.valuation_code}
-                  label={stock.valuation_label}
-                />
+                <div className="shrink-0">
+                  <ValuationBadge
+                    verdict={stock.valuation_verdict}
+                    code={stock.valuation_code}
+                    label={stock.valuation_label}
+                  />
+                </div>
               </div>
               {stock.verdict_withheld && (
                 <div className="bg-rose-950/40 border border-rose-500/40 rounded px-2.5 py-2 font-mono text-[10px] text-rose-200 space-y-0.5">
@@ -813,35 +840,35 @@ const ExpandedDetail: React.FC<{
 
           {/* Rule-based Levels & DCF Cross-Check */}
           {includeDcf && (
-            <div className="pt-2 border-t border-[#1a2233] space-y-1 text-[11px] font-mono">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Entry Ref / Buy Zone Max</span>
-                <span className="text-slate-200">
+            <div className="pt-2 border-t border-[#1a2233] space-y-1 text-[11px] font-mono min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <span className="text-slate-400 font-sans min-w-0">Entry Ref / Buy Zone Max</span>
+                <span className="text-slate-200 text-right shrink-0 tabular-nums whitespace-nowrap">
                   {fmtPrice(stock.entry_reference, sym)} / {fmtPrice(stock.buy_zone_max, sym)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Stop-Loss ({stock.stop_method || 'rule'})</span>
-                <span className="text-rose-300">{fmtPrice(stock.stop_loss, sym)}</span>
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <span className="text-slate-400 font-sans min-w-0 truncate" title={`Stop-Loss (${stock.stop_method || 'rule'})`}>Stop-Loss ({stock.stop_method || 'rule'})</span>
+                <span className="text-rose-300 text-right shrink-0 tabular-nums whitespace-nowrap">{fmtPrice(stock.stop_loss, sym)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Targets (0.85x / 1.0x IV)</span>
-                <span className="text-emerald-300">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <span className="text-slate-400 font-sans min-w-0">Targets (0.85x / 1.0x IV)</span>
+                <span className="text-emerald-300 text-right shrink-0 tabular-nums whitespace-nowrap">
                   {fmtPrice(stock.target_1, sym)} / {fmtPrice(stock.target_2, sym)}
                   {stock.risk_reward_t1 ? ` (R:R ${stock.risk_reward_t1})` : ''}
                 </span>
               </div>
-              <div className="flex justify-between pt-1 border-t border-[#161f30]">
-                <span className="text-slate-400">Bear / Base / Bull Range</span>
-                <span className="text-amber-300 font-semibold">
+              <div className="flex items-start justify-between gap-2 pt-1 border-t border-[#161f30] min-w-0">
+                <span className="text-slate-400 font-sans min-w-0">Bear / Base / Bull Range</span>
+                <span className="text-amber-300 font-semibold text-right shrink-0 tabular-nums whitespace-nowrap">
                   {stock.valuation_range?.range_low != null && stock.valuation_range?.range_high != null
                     ? `${fmtPrice(stock.valuation_range.range_low, sym)} – ${fmtPrice(stock.valuation_range.range_high, sym)}`
                     : fmtPrice(stock.intrinsic_value, sym)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Perp / Exit / Blended IV</span>
-                <span className="text-slate-200">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <span className="text-slate-400 font-sans min-w-0">Perp / Exit / Blended IV</span>
+                <span className="text-slate-200 text-right shrink-0 tabular-nums whitespace-nowrap">
                   {fmtPrice(stock.intrinsic_value_perpetuity, sym)} / {fmtPrice(stock.intrinsic_value_exit_multiple, sym)} / {fmtPrice(stock.intrinsic_value, sym)}
                 </span>
               </div>
@@ -896,12 +923,12 @@ const ExpandedDetail: React.FC<{
                     ))}
                   </div>
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-center text-[9px]">
+                    <table className="w-full text-right text-[9px] tabular-nums">
                       <thead className="text-slate-500">
                         <tr>
-                          <th className="text-left pr-1">W\g</th>
+                          <th className="text-left pr-1 whitespace-nowrap">W\g</th>
                           {(stock.sensitivity_grid.term_g_values_pct || []).map((g) => (
-                            <th key={g} className="px-1">{g}%</th>
+                            <th key={g} className="px-1 text-right whitespace-nowrap">{g}%</th>
                           ))}
                         </tr>
                       </thead>
@@ -989,9 +1016,9 @@ const ExpandedDetail: React.FC<{
 
           {showMethodDetails && (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 min-w-0">
                 {(vm.steps || []).map((st) => (
-                  <div key={st.step} className="bg-[#0c101a] border border-[#1f293d] rounded p-2.5 flex flex-col justify-between gap-1.5">
+                  <div key={st.step} className="bg-[#0c101a] border border-[#1f293d] rounded p-2.5 flex flex-col justify-between gap-1.5 min-w-0 break-words">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-600/20 text-blue-300 border border-blue-500/30">
@@ -1011,20 +1038,20 @@ const ExpandedDetail: React.FC<{
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="bg-[#0c101a] border border-[#1f293d] rounded overflow-hidden">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">
+                <div className="bg-[#0c101a] border border-[#1f293d] rounded overflow-hidden min-w-0">
                   <div className="px-2.5 py-1.5 bg-[#090d16] border-b border-[#1f293d] text-[10px] font-bold text-amber-300 uppercase">
                     Model Assumptions
                   </div>
                   <div className="divide-y divide-[#161f30] text-[10px]">
                     {(vm.assumptions || []).map((a, idx) => (
-                      <div key={idx} className="px-2.5 py-1.5 flex items-start justify-between gap-2">
-                        <div>
+                      <div key={idx} className="px-2.5 py-1.5 flex items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0 flex-1 break-words">
                           <div className="text-slate-200 font-semibold">{a.parameter}</div>
-                          <div className="text-[9px] text-slate-400">{a.rule_or_source}</div>
-                          {a.data_source && <div className="text-[9px] text-cyan-300/80">Src: {a.data_source}</div>}
+                          <div className="text-[9px] text-slate-400 break-words">{a.rule_or_source}</div>
+                          {a.data_source && <div className="text-[9px] text-cyan-300/80 break-words">Src: {a.data_source}</div>}
                         </div>
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 tabular-nums">
                           <div className="text-amber-300 font-semibold">{a.value}</div>
                           <span className="text-[8px] text-slate-500">{a.tag}</span>
                         </div>
@@ -1033,14 +1060,14 @@ const ExpandedDetail: React.FC<{
                   </div>
                 </div>
 
-                <div className="bg-[#0c101a] border border-[#1f293d] rounded overflow-hidden">
+                <div className="bg-[#0c101a] border border-[#1f293d] rounded overflow-hidden min-w-0">
                   <div className="px-2.5 py-1.5 bg-[#090d16] border-b border-[#1f293d] text-[10px] font-bold text-emerald-400 uppercase">
                     Data Sources &amp; Provenance (SEC EDGAR / Yahoo Finance)
                   </div>
                   <div className="divide-y divide-[#161f30] text-[10px]">
                     {(vm.data_sources || []).map((ds, idx) => (
-                      <div key={idx} className="px-2.5 py-1.5 flex items-start justify-between gap-2">
-                        <div className="space-y-0.5">
+                      <div key={idx} className="px-2.5 py-1.5 flex items-start justify-between gap-2 min-w-0">
+                        <div className="space-y-0.5 min-w-0 flex-1 break-words">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-slate-200 font-semibold">{ds.input}</span>
                             {ds.type_tag && (
@@ -1393,47 +1420,49 @@ export const BuffetScreenerPage: React.FC = () => {
       </div>
 
       {/* Macro Buffett Indicator & Coverage Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-mono">
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
-          <div className="text-[10px] text-slate-400 uppercase">Universe Match ({indexFilter})</div>
-          <div className="text-xl font-bold text-slate-100 mt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-mono min-w-0">
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5 min-w-0 overflow-hidden">
+          <div className="text-[10px] text-slate-400 uppercase font-sans font-semibold truncate">Universe Match ({indexFilter})</div>
+          <div className="text-xl font-bold text-slate-100 mt-1 tabular-nums">
             {(data?.total_universe_matching ?? 0).toLocaleString()}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={activeTab === 'us'
+              ? `SP500: ${universeStats?.us?.sp500 ?? '--'} · R2K: ${universeStats?.us?.russell2000 ?? '--'} · Nasdaq: ${universeStats?.us?.nasdaq ?? '--'}`
+              : `NSE: ${universeStats?.india?.nse ?? '--'} (Deduplicated .NS primary)`}>
             {activeTab === 'us'
               ? `SP500: ${universeStats?.us?.sp500 ?? '--'} · R2K: ${universeStats?.us?.russell2000 ?? '--'} · Nasdaq: ${universeStats?.us?.nasdaq ?? '--'}`
               : `NSE: ${universeStats?.india?.nse ?? '--'} (Deduplicated .NS primary)`}
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
-          <div className="text-[10px] text-slate-400 uppercase">3-Stmt DCF Computed</div>
-          <div className="text-xl font-bold text-blue-400 mt-1">
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5 min-w-0 overflow-hidden">
+          <div className="text-[10px] text-slate-400 uppercase font-sans font-semibold truncate">3-Stmt DCF Computed</div>
+          <div className="text-xl font-bold text-blue-400 mt-1 tabular-nums">
             {(data?.total_evaluated_in_market ?? 0).toLocaleString()}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={data?.data_freshness || ''}>
             {data?.data_freshness || (activeTab === 'us' ? 'SEC EDGAR XBRL' : 'Ind-AS yfinance')}
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
-          <div className="text-[10px] text-slate-400 uppercase">Buffet Layer 1 / 2 / 3 Funnel</div>
-          <div className="text-lg font-bold text-emerald-400 mt-1 flex items-center gap-2">
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5 min-w-0 overflow-hidden">
+          <div className="text-[10px] text-slate-400 uppercase font-sans font-semibold truncate">Buffet Layer 1 / 2 / 3 Funnel</div>
+          <div className="text-lg font-bold text-emerald-400 mt-1 flex items-center gap-2 flex-wrap tabular-nums">
             <span>L1: {stageCounts.layer1}</span>
             <span className="text-slate-600">·</span>
             <span className="text-sky-400">L2: {stageCounts.layer2}</span>
             <span className="text-slate-600">·</span>
             <span className="text-amber-300">L3: {stageCounts.layer3}</span>
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-[10px] text-slate-500 mt-0.5 truncate">
             Strict L1 hard filters → L2 scorecard → L3 entry
           </div>
         </div>
 
-        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[10px] text-slate-400 uppercase flex items-center gap-1.5 flex-wrap">
-              <span>{activeTab === 'india' ? 'India Buffett Indicator (NSE/BSE ÷ GDP)' : 'Macro Buffett Indicator (US)'}</span>
+        <div className="bg-[#111622] border border-[#1f293d] rounded-lg p-4 space-y-1.5 min-w-0 overflow-hidden">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="text-[10px] text-slate-400 uppercase font-sans font-semibold flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="truncate">{activeTab === 'india' ? 'India Buffett Indicator (NSE/BSE ÷ GDP)' : 'Macro Buffett Indicator (US)'}</span>
               {buffettIndicator?.type_tag && (
                 <span className="px-1 py-0.2 rounded text-[8px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
                   {buffettIndicator.type_tag}
@@ -1931,40 +1960,40 @@ export const BuffetScreenerPage: React.FC = () => {
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 uppercase text-[10px] tracking-wider">
+          <table className="w-full text-left text-xs font-mono tabular-nums">
+            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 font-sans uppercase text-[10px] tracking-wider">
               <tr>
-                <th className="py-2.5 px-3 cursor-pointer hover:text-slate-200" onClick={() => handleSort('symbol')}>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('symbol')}>
                   Ticker <ArrowUpDown className="inline w-2.5 h-2.5" />
                 </th>
-                <th className="py-2.5 px-3">Company / Indices</th>
-                <th className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-200" onClick={() => handleSort('price')}>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Company / Indices</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('price')}>
                   Price ({curSym})
                 </th>
-                <th className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-200" onClick={() => handleSort('market_cap')}>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('market_cap')}>
                   MCap / Segment
                 </th>
                 {includeDcf && (
                   <>
-                    <th className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-200" onClick={() => handleSort('wacc_pct')}>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('wacc_pct')}>
                       WACC%
                     </th>
-                    <th className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-200" onClick={() => handleSort('intrinsic_value')}>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('intrinsic_value')}>
                       3-Stmt IV / Verdict
                     </th>
-                    <th className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-200" onClick={() => handleSort('margin_of_safety_pct')}>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('margin_of_safety_pct')}>
                       MoS%
                     </th>
                   </>
                 )}
-                <th className="py-2.5 px-3 text-right">ROE / ROIC</th>
-                <th className="py-2.5 px-3 text-right">D/E</th>
-                <th className="py-2.5 px-3 text-center cursor-pointer hover:text-slate-200" onClick={() => handleSort('moat_score')}>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">ROE / ROIC</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">D/E</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-200" onClick={() => handleSort('moat_score')}>
                   Moat
                 </th>
-                <th className="py-2.5 px-3 text-center">Reconciliation</th>
-                <th className="py-2.5 px-3 text-center">Layers (L1 · L2 · L3)</th>
-                <th className="py-2.5 px-3 text-center">Actions</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Reconciliation</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Layers (L1 · L2 · L3)</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2233]">
@@ -2021,12 +2050,12 @@ export const BuffetScreenerPage: React.FC = () => {
                           </button>
                           <div className="text-[9px] text-slate-500">{s.exchange || s.market}</div>
                         </td>
-                        <td className="py-2.5 px-3 max-w-[180px]">
-                          <div className="text-slate-200 truncate">{s.company_name || s.company || '--'}</div>
+                        <td className="py-2.5 px-3 max-w-[180px] font-sans">
+                          <div className="text-slate-200 truncate" title={s.company_name || s.company || '--'}>{s.company_name || s.company || '--'}</div>
                           <div className="flex flex-wrap gap-1 mt-0.5">
-                            {s.sector && <span className="text-[9px] text-slate-500 truncate max-w-[100px]">{s.sector}</span>}
+                            {s.sector && <span className="text-[9px] text-slate-500 truncate max-w-[100px]" title={s.sector}>{s.sector}</span>}
                             {(s.index_tags || []).slice(0, 2).map((t) => (
-                              <span key={t} className="text-[9px] px-1 rounded bg-[#1a2233] text-slate-400">
+                              <span key={t} className="text-[9px] font-mono px-1 rounded bg-[#1a2233] text-slate-400">
                                 {t}
                               </span>
                             ))}
@@ -2071,8 +2100,8 @@ export const BuffetScreenerPage: React.FC = () => {
                         }`}>
                           {fmtNum(s.de_ratio, 2)}
                         </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <MoatBar score={s.moat_score ?? null} />
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <MoatBar score={s.moat_score ?? null} align="right" />
                         </td>
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <VerificationPill status={s.verification_status} />

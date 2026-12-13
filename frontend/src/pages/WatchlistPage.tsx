@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { Watchlist, StockQuote } from '../types';
@@ -12,7 +12,8 @@ import {
   ExternalLink, 
   TrendingUp, 
   TrendingDown,
-  RefreshCw 
+  RefreshCw,
+  Search
 } from 'lucide-react';
 
 export const WatchlistPage: React.FC = () => {
@@ -21,11 +22,15 @@ export const WatchlistPage: React.FC = () => {
   const [items, setItems] = useState<StockQuote[]>([]);
   const [loading, setLoading] = useState(false);
   const [newTicker, setNewTicker] = useState('');
+  const [searchHits, setSearchHits] = useState<any[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [newWlName, setNewWlName] = useState('');
   const [isCreatingWl, setIsCreatingWl] = useState(false);
   const [editingWlId, setEditingWlId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const addBoxRef = useRef<HTMLDivElement | null>(null);
 
   const navigate = useNavigate();
 
@@ -63,6 +68,62 @@ export const WatchlistPage: React.FC = () => {
       loadItems(activeWlId);
     }
   }, [activeWlId]);
+
+  useEffect(() => {
+    const onOutside = (ev: MouseEvent) => {
+      if (addBoxRef.current && !addBoxRef.current.contains(ev.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
+
+  useEffect(() => {
+    const q = newTicker.trim();
+    if (!q) {
+      setSearchHits([]);
+      setSearchOpen(false);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await api.searchTickers(q, 'ALL', undefined, 8);
+        setSearchHits(Array.isArray(res) ? res : []);
+        setSearchOpen(true);
+      } catch {
+        setSearchHits([]);
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [newTicker]);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg(null), 2800);
+  };
+
+  const getCurSym = (stock: StockQuote) => {
+    const cur = String(stock.currency || '').toUpperCase();
+    const tk = String(stock.ticker || '').toUpperCase();
+    return cur === 'INR' || tk.endsWith('.NS') || tk.endsWith('.BO') ? '₹' : '$';
+  };
+
+  const fmtRatio = (v: any, decimals = 2, suffix = '') => {
+    if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '--';
+    return `${Number(v).toFixed(decimals)}${suffix}`;
+  };
+
+  const fmtRange = (stock: StockQuote) => {
+    const sym = getCurSym(stock);
+    const hi = stock.w52_high;
+    const lo = (stock as any).w52_low;
+    if (lo != null && hi != null && !Number.isNaN(Number(lo)) && !Number.isNaN(Number(hi))) {
+      return `${sym}${Number(lo).toFixed(2)} – ${sym}${Number(hi).toFixed(2)}`;
+    }
+    if (hi != null && !Number.isNaN(Number(hi))) return `H ${sym}${Number(hi).toFixed(2)}`;
+    return '--';
+  };
 
   const handleCreateWatchlist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,16 +164,32 @@ export const WatchlistPage: React.FC = () => {
     }
   };
 
+  const addSymbolToActive = async (symRaw: string) => {
+    const sym = symRaw.trim().toUpperCase();
+    if (!sym || !activeWlId) return;
+    try {
+      const res = await api.addToWatchlist(activeWlId, sym);
+      const addedSym = res?.ticker || sym;
+      setNewTicker('');
+      setSearchHits([]);
+      setSearchOpen(false);
+      if (res?.status === 'already_exists') {
+        showToast(`${addedSym} is already in this watchlist`);
+      } else {
+        showToast(`Added ${addedSym} — live quote & ratios loaded`);
+      }
+      await loadItems(activeWlId);
+    } catch (err: any) {
+      console.error(err);
+      showToast(err?.message || `Failed to add ${sym}`);
+    }
+  };
+
   const handleAddTicker = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTicker.trim() || !activeWlId) return;
-    try {
-      await api.addToWatchlist(activeWlId, newTicker.trim().toUpperCase());
-      setNewTicker('');
-      loadItems(activeWlId);
-    } catch (err) {
-      console.error(err);
-    }
+    const exactMatch = searchHits.find((h) => String(h.symbol || '').toUpperCase() === newTicker.trim().toUpperCase());
+    await addSymbolToActive(exactMatch ? exactMatch.symbol : newTicker);
   };
 
   const handleRemoveTicker = async (ticker: string) => {
@@ -240,23 +317,57 @@ export const WatchlistPage: React.FC = () => {
           )}
         </div>
 
-        {/* Add Ticker input */}
-        <form onSubmit={handleAddTicker} className="flex items-center gap-1.5">
-          <input
-            type="text"
-            placeholder="Add ticker (e.g. AMD)..."
-            value={newTicker}
-            onChange={(e) => setNewTicker(e.target.value)}
-            className="bg-[#161f30] border border-[#243049] rounded px-2.5 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 uppercase placeholder:normal-case"
-          />
-          <button
-            type="submit"
-            className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-mono font-medium transition-colors"
-          >
-            + ADD
-          </button>
-        </form>
+        {/* Add Ticker input with Search Autocomplete */}
+        <div ref={addBoxRef} className="relative w-full sm:w-auto">
+          <form onSubmit={handleAddTicker} className="flex items-center gap-1.5">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search ticker or company (AAPL, TCS.NS)..."
+                value={newTicker}
+                onChange={(e) => setNewTicker(e.target.value)}
+                onFocus={() => searchHits.length > 0 && setSearchOpen(true)}
+                className="w-full bg-[#161f30] border border-[#243049] rounded pl-8 pr-2.5 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-amber-500 placeholder:text-slate-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs font-mono transition-colors shrink-0"
+            >
+              + ADD
+            </button>
+          </form>
+
+          {searchOpen && searchHits.length > 0 && (
+            <div className="absolute left-0 right-0 mt-1 bg-[#0e1422] border border-[#26344f] rounded-lg shadow-2xl z-50 max-h-64 overflow-y-auto divide-y divide-[#1a2234]">
+              {searchHits.map((hit) => (
+                <button
+                  key={`${hit.market}-${hit.symbol}`}
+                  type="button"
+                  onClick={() => addSymbolToActive(hit.symbol)}
+                  className="w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover:bg-[#161f30] text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono font-bold text-amber-300">{hit.symbol}</div>
+                    <div className="text-[11px] text-slate-300 truncate">{hit.company_name}</div>
+                  </div>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#161f30] text-slate-400 border border-[#243049] shrink-0">
+                    {hit.exchange || hit.market}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {toastMsg && (
+        <div className="bg-emerald-950/50 border border-emerald-500/40 text-emerald-200 px-4 py-2 rounded-lg text-xs font-mono flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
 
       {/* Watchlist Data (Mobile Stacked Cards + Desktop Table) */}
       <div className="bg-[#111622] border border-[#1f293d] rounded-lg overflow-hidden shadow">
@@ -286,19 +397,21 @@ export const WatchlistPage: React.FC = () => {
                       <div className="text-[11px] text-slate-300 truncate">{stock.company || '--'}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-bold text-sm text-slate-100">${stock.price ? Number(stock.price).toFixed(2) : '--'}</div>
+                      <div className="font-bold text-sm text-slate-100">
+                        {stock.price != null ? `${getCurSym(stock)}${Number(stock.price).toFixed(2)}` : '--'}
+                      </div>
                       <div className={`text-[11px] font-semibold ${isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {stock.change_pct ? `${stock.change_pct}%` : '--'}
+                        {stock.change_pct != null ? `${Number(stock.change_pct) > 0 ? '+' : ''}${Number(stock.change_pct).toFixed(2)}%` : '--'}
                       </div>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-[10px] pt-2 border-t border-[#161f30]">
-                    <div><span className="text-slate-500 block">P/E</span><span className="text-slate-200">{stock.pe || '--'}</span></div>
-                    <div><span className="text-slate-500 block">ROE</span><span className="text-slate-200">{stock.roe ? `${stock.roe}%` : '--'}</span></div>
-                    <div><span className="text-slate-500 block">RSI(14)</span><span className="text-slate-200">{stock.rsi_14 || '--'}</span></div>
+                    <div><span className="text-slate-500 block">P/E</span><span className="text-slate-200">{fmtRatio(stock.pe, 2)}</span></div>
+                    <div><span className="text-slate-500 block">ROE</span><span className="text-slate-200">{fmtRatio(stock.roe, 1, '%')}</span></div>
+                    <div><span className="text-slate-500 block">RSI(14)</span><span className="text-slate-200">{fmtRatio(stock.rsi_14, 1)}</span></div>
                   </div>
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#161f30] text-[10px]">
-                    <span className="text-slate-400">52W Range: <strong className="text-slate-200">{stock.w52_high || '--'}</strong></span>
+                    <span className="text-slate-400">52W Range: <strong className="text-slate-200">{fmtRange(stock)}</strong></span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -316,18 +429,18 @@ export const WatchlistPage: React.FC = () => {
           )}
         </div>
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 uppercase text-[10px] tracking-wider">
+          <table className="w-full text-left text-xs font-mono tabular-nums">
+            <thead className="bg-[#0c101a] border-b border-[#1f293d] text-slate-400 font-sans uppercase text-[10px] tracking-wider">
               <tr>
-                <th className="py-2.5 px-3">Ticker</th>
-                <th className="py-2.5 px-3">Company</th>
-                <th className="py-2.5 px-3 text-right">Price</th>
-                <th className="py-2.5 px-3 text-right">Change</th>
-                <th className="py-2.5 px-3 text-right">P/E</th>
-                <th className="py-2.5 px-3 text-right">ROE</th>
-                <th className="py-2.5 px-3 text-right">RSI(14)</th>
-                <th className="py-2.5 px-3 text-right">52W Range</th>
-                <th className="py-2.5 px-3 text-center">Remove</th>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Ticker</th>
+                <th className="py-2.5 px-3 text-left whitespace-nowrap">Company</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Price</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Change</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">P/E</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">ROE</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">RSI(14)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">52W Range</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Remove</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2233]">
@@ -356,25 +469,27 @@ export const WatchlistPage: React.FC = () => {
                       className="hover:bg-[#161f30] transition-colors cursor-pointer group"
                       onClick={() => navigate(`/stock/${stock.ticker}`)}
                     >
-                      <td className="py-2.5 px-3 font-bold text-blue-400 group-hover:underline flex items-center gap-1">
-                        {stock.ticker}
-                        <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <td className="py-2.5 px-3 font-bold text-blue-400 group-hover:underline whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          {stock.ticker}
+                          <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </span>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-300 max-w-[160px] truncate">{stock.company || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-100 font-semibold">
-                        ${stock.price ? Number(stock.price).toFixed(2) : '--'}
+                      <td className="py-2.5 px-3 text-slate-300 font-sans max-w-[180px] truncate" title={stock.company || '--'}>{stock.company || '--'}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-100 font-semibold whitespace-nowrap">
+                        {stock.price != null ? `${getCurSym(stock)}${Number(stock.price).toFixed(2)}` : '--'}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-semibold ${
+                        className={`py-2.5 px-3 text-right font-semibold whitespace-nowrap ${
                           isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-slate-400'
                         }`}
                       >
-                        {stock.change_pct ? `${stock.change_pct}%` : '--'}
+                        {stock.change_pct != null ? `${Number(stock.change_pct) > 0 ? '+' : ''}${Number(stock.change_pct).toFixed(2)}%` : '--'}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.pe || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.roe ? `${stock.roe}%` : '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-300">{stock.rsi_14 || '--'}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-400 text-[11px]">{stock.w52_high || '--'}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.pe, 2)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.roe, 1, '%')}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-300 whitespace-nowrap">{fmtRatio(stock.rsi_14, 1)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-400 text-[11px] whitespace-nowrap">{fmtRange(stock)}</td>
                       <td
                         className="py-2.5 px-3 text-center"
                         onClick={(e) => {

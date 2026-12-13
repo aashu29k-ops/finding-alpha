@@ -632,5 +632,124 @@ STOCK_UNIVERSE = list(dict.fromkeys(STOCK_UNIVERSE))
 _finviz_provider = FinvizProvider()
 _yfinance_provider = YFinanceProvider()
 
+
+def _clean_num(val: Any, ndigits: int = 2) -> Optional[float]:
+    if val is None or val == "-" or val == "":
+        return None
+    try:
+        f = float(val)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return round(f, ndigits)
+    except Exception:
+        return None
+
+
+def _compute_rsi_14(closes: pd.Series) -> Optional[float]:
+    try:
+        s = closes.dropna().astype(float)
+        if len(s) < 15:
+            return None
+        delta = s.diff()
+        gain = delta.clip(lower=0.0)
+        loss = (-delta).clip(lower=0.0)
+        avg_gain = gain.ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+        last_loss = float(avg_loss.iloc[-1])
+        last_gain = float(avg_gain.iloc[-1])
+        if last_loss == 0.0:
+            return 100.0 if last_gain > 0 else 50.0
+        rs = last_gain / last_loss
+        rsi = 100.0 - (100.0 / (1.0 + rs))
+        return _clean_num(rsi, 1)
+    except Exception:
+        return None
+
+
+def get_enriched_quote(ticker: str) -> Dict[str, Any]:
+    """
+    Fetch reliable Yahoo Finance quote, valuation ratios, profitability, 52W range,
+    and computed RSI(14) for US & Indian equities with NaN-safe numeric fields.
+    """
+    t = (ticker or "").upper().strip()
+    if not t:
+        return {}
+    cache_key = f"enriched_quote_v1_{t}"
+    cached = cache_get(cache_key, ttl_seconds=180)
+    if cached:
+        return cached
+
+    fund = _yfinance_provider.get_fundamentals(t) or {}
+    if "error" in fund or fund.get("price") is None:
+        fast_q = _yfinance_provider.get_quote(t) or {}
+        if "error" not in fast_q and fast_q.get("price") is not None:
+            fund = {**fast_q, **{k: v for k, v in fund.items() if v is not None and k != "error"}}
+
+    meta = {}
+    try:
+        from services.ticker_master import get_ticker_record
+        meta = get_ticker_record(t) or {}
+    except Exception:
+        meta = {}
+
+    hist_df = _yfinance_provider.get_price_history(t, period="3mo", interval="1d")
+    rsi_14 = _compute_rsi_14(hist_df["Close"]) if hist_df is not None and not hist_df.empty and "Close" in hist_df.columns else None
+
+    price = _clean_num(fund.get("price"), 2)
+    prev_close = _clean_num(fund.get("prev_close"), 2)
+    if price is None and hist_df is not None and not hist_df.empty and "Close" in hist_df.columns:
+        closes = hist_df["Close"].dropna()
+        if len(closes) >= 1:
+            price = _clean_num(closes.iloc[-1], 2)
+        if len(closes) >= 2:
+            prev_close = _clean_num(closes.iloc[-2], 2)
+
+    change = _clean_num(price - prev_close, 2) if (price is not None and prev_close is not None) else None
+    change_pct = _clean_num(fund.get("change_pct"), 2)
+    if change_pct is None and price is not None and prev_close and prev_close != 0:
+        change_pct = _clean_num(((price - prev_close) / prev_close) * 100.0, 2)
+
+    w52_high = _clean_num(fund.get("w52_high"), 2)
+    w52_low = _clean_num(fund.get("w52_low"), 2)
+    if (w52_high is None or w52_low is None) and hist_df is not None and not hist_df.empty and "High" in hist_df.columns and "Low" in hist_df.columns:
+        if w52_high is None:
+            w52_high = _clean_num(hist_df["High"].max(), 2)
+        if w52_low is None:
+            w52_low = _clean_num(hist_df["Low"].min(), 2)
+
+    currency = fund.get("currency") or meta.get("currency") or ("INR" if t.endswith((".NS", ".BO")) else "USD")
+
+    result = {
+        "ticker": t,
+        "company": fund.get("company") or meta.get("company_name") or t,
+        "sector": fund.get("sector") or meta.get("sector") or None,
+        "industry": fund.get("industry") or None,
+        "exchange": fund.get("exchange") or meta.get("exchange") or ("NSE" if t.endswith(".NS") else "BSE" if t.endswith(".BO") else "US"),
+        "currency": currency,
+        "price": price,
+        "prev_close": prev_close,
+        "change": change,
+        "change_pct": change_pct,
+        "market_cap": _clean_num(fund.get("market_cap"), 0),
+        "pe": _clean_num(fund.get("pe"), 2),
+        "forward_pe": _clean_num(fund.get("forward_pe"), 2),
+        "peg": _clean_num(fund.get("peg"), 2),
+        "roe": _clean_num(fund.get("roe"), 2),
+        "roa": _clean_num(fund.get("roa"), 2),
+        "profit_margin": _clean_num(fund.get("profit_margin"), 2),
+        "debt_eq": _clean_num(fund.get("debt_eq"), 2),
+        "rsi_14": rsi_14,
+        "w52_high": w52_high,
+        "w52_low": w52_low,
+        "dividend_yield": _clean_num(fund.get("dividend_yield"), 2),
+        "data_source": fund.get("data_source") or "yfinance",
+        "data_freshness": "DELAYED",
+        "last_updated": datetime.utcnow().isoformat(),
+    }
+    if result.get("price") is not None:
+        cache_set(cache_key, result)
+    return result
+
+
 def get_providers():
     return _finviz_provider, _yfinance_provider

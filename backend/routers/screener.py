@@ -1,11 +1,14 @@
 """Screener router - filter stocks from universe"""
 from fastapi import APIRouter, Query
 from typing import Optional, List
-from providers import get_providers, STOCK_UNIVERSE
+from providers import get_enriched_quote
+from services.ticker_master import search_tickers
 import concurrent.futures
+import re
 
 router = APIRouter()
-_finviz, _yf = get_providers()
+
+TICKER_LIKE_RE = re.compile(r"^[A-Za-z0-9.\-]{1,14}$")
 
 PRESETS = {
     "sp500_top": ["AAPL","MSFT","NVDA","GOOGL","AMZN","META","TSLA","BRK-B","AVGO","JPM",
@@ -36,6 +39,7 @@ def get_presets():
 def screener_results(
     preset: Optional[str] = Query(None),
     tickers: Optional[str] = Query(None, description="Comma-separated tickers"),
+    search: Optional[str] = Query(None, description="Search by ticker symbol or company name"),
     sort_by: Optional[str] = Query("market_cap"),
     sort_dir: Optional[str] = Query("desc"),
     limit: int = Query(50, le=200),
@@ -49,20 +53,35 @@ def screener_results(
     max_rsi: Optional[float] = None,
     sector: Optional[str] = None,
 ):
-    if tickers:
+    q = (search or "").strip()
+    if q:
+        if "," in q:
+            universe = [t.strip().upper() for t in q.split(",") if t.strip()]
+        else:
+            hits = search_tickers(query=q, market="ALL", limit=20)
+            universe = [h["symbol"] for h in hits if h.get("symbol")]
+            q_up = q.upper()
+            if TICKER_LIKE_RE.match(q_up) and q_up not in universe:
+                universe.insert(0, q_up)
+    elif tickers:
         universe = [t.strip().upper() for t in tickers.split(",") if t.strip()]
     elif preset and preset in PRESETS:
         universe = PRESETS[preset]
     else:
         universe = PRESETS["sp500_top"]
 
+    universe = list(dict.fromkeys(universe))[:limit]
+
     results = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
-        futures = {ex.submit(_finviz.get_quote, t): t for t in universe}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        futures = {ex.submit(get_enriched_quote, t): t for t in universe}
         for f in concurrent.futures.as_completed(futures):
-            r = f.result()
-            if r and "error" not in r and r.get("price"):
-                results.append(r)
+            try:
+                r = f.result()
+                if r and "error" not in r and r.get("price") is not None:
+                    results.append(r)
+            except Exception:
+                pass
 
     if min_pe is not None:
         results = [s for s in results if _num(s.get("pe")) is not None and _num(s.get("pe")) >= min_pe]

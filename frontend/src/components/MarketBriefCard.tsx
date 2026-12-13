@@ -262,8 +262,8 @@ export const MarketBriefCard: React.FC = () => {
             </p>
 
             {/* Separated 3 Dimensions: News Sentiment vs Fundamental Impact vs Market Reaction */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 min-w-0">
+              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1 min-w-0 overflow-hidden">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[9px] text-slate-400 uppercase font-bold">1. News Sentiment (Tone)</span>
                   <span className="text-[8px] px-1 rounded bg-slate-800 text-slate-400 border border-slate-700">
@@ -281,7 +281,7 @@ export const MarketBriefCard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1">
+              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1 min-w-0 overflow-hidden">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[9px] text-slate-400 uppercase font-bold">2. Fundamental Impact</span>
                   <span className="text-[8px] px-1 rounded bg-slate-800 text-slate-400 border border-slate-700">
@@ -299,7 +299,7 @@ export const MarketBriefCard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1">
+              <div className="bg-[#0b101b] border border-[#1f293d] rounded-md p-3 space-y-1 min-w-0 overflow-hidden">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[9px] text-slate-400 uppercase font-bold">3. Market Reaction</span>
                   <span className="text-[8px] px-1 rounded bg-slate-800 text-slate-400 border border-slate-700">
@@ -320,7 +320,7 @@ export const MarketBriefCard: React.FC = () => {
             {/* Catalysts & Sector Highlights Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2 border-t border-[#22304a]">
               {/* Top 3-5 Macro & Market Catalysts */}
-              <div className="lg:col-span-2 space-y-1.5">
+              <div className="lg:col-span-2 space-y-1.5 min-w-0">
                 <div className="text-[10px] text-amber-300 font-bold uppercase tracking-wider">
                   Top Macro &amp; Market Catalysts
                 </div>
@@ -345,7 +345,7 @@ export const MarketBriefCard: React.FC = () => {
               </div>
 
               {/* Sector Rotation & Screened/Watchlist Alerts */}
-              <div className="space-y-3 bg-[#0c101a]/70 border border-[#1f293d] rounded-md p-3">
+              <div className="space-y-3 bg-[#0c101a]/70 border border-[#1f293d] rounded-md p-3 min-w-0 overflow-hidden">
                 <div>
                   <div className="text-[10px] text-sky-400 font-bold uppercase tracking-wider mb-1">
                     Sector &amp; Mover Pulse
@@ -385,6 +385,7 @@ export const MarketBriefCard: React.FC = () => {
                             href={al.url}
                             target="_blank"
                             rel="noreferrer"
+                            title={al.title}
                             className="text-slate-300 hover:text-white line-clamp-1 font-sans"
                           >
                             {al.title}

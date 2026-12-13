@@ -58,14 +58,102 @@ export function isNativeMobileApp(): boolean {
 export async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const apiBase = getApiBaseUrl();
   const url = `${apiBase}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
-  const res = await fetch(url, options);
+  const res = await fetch(url, {
+    ...options,
+    credentials: 'include',
+  });
   if (!res.ok) {
-    throw new Error(`API Error: ${res.status} ${res.statusText}`);
+    let msg = `API Error: ${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (body?.detail) msg = String(body.detail);
+    } catch {
+      // ignore non-json error bodies
+    }
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
 
 export const api = {
+  // Authentication & Access Tiers
+  getAuthMe: () =>
+    fetchJson<{
+      authenticated: boolean;
+      tier: 'base' | 'pro';
+      role: 'owner' | 'member' | null;
+      email: string | null;
+      name: string | null;
+      auth_configured: boolean;
+    }>('/auth/me'),
+  login: (email: string, password: string) =>
+    fetchJson<{
+      authenticated: boolean;
+      tier: 'pro';
+      role: 'owner' | 'member';
+      email: string;
+      name?: string | null;
+    }>('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () =>
+    fetchJson<{ authenticated: boolean; tier: 'base'; role: null; email: null; name: null }>('/auth/logout', {
+      method: 'POST',
+    }),
+  trackPageView: (path: string) =>
+    fetchJson<{ ok: boolean }>('/auth/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    }),
+  getBasePreview: () => fetchJson<any>('/base/preview'),
+
+  // Owner Admin: User Access Control & Visitor Audit Logs
+  getAdminUsers: () => fetchJson<any>('/admin/users'),
+  createAdminUser: (payload: {
+    email: string;
+    name?: string;
+    password: string;
+    expires_in_days?: number;
+    notes?: string;
+  }) =>
+    fetchJson<any>('/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateAdminUser: (
+    userId: number,
+    payload: {
+      name?: string;
+      is_active?: boolean;
+      notes?: string;
+      expires_in_days?: number;
+      clear_expiry?: boolean;
+      new_password?: string;
+    }
+  ) =>
+    fetchJson<any>(`/admin/users/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteAdminUser: (userId: number) =>
+    fetchJson<any>(`/admin/users/${userId}`, { method: 'DELETE' }),
+  getAdminActivity: (params: { event_type?: string; actor?: string; search?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.event_type) query.set('event_type', params.event_type);
+    if (params.actor) query.set('actor', params.actor);
+    if (params.search) query.set('search', params.search);
+    if (params.limit) query.set('limit', String(params.limit));
+    return fetchJson<any>(`/admin/activity?${query.toString()}`);
+  },
+  getAdminActivityExportUrl: () => `${getApiBaseUrl()}/admin/activity/export.csv`,
+
   // Market
   getMarketOverview: () => fetchJson<any[]>('/market/overview'),
   getSectors: () => fetchJson<any[]>('/market/sectors'),
